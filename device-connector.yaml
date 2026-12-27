@@ -1,0 +1,25 @@
+apiVersion: device-connector/v1alpha1
+kind: DeviceConnectorManifest
+metadata:
+  name: tinkerforge-warp-ws-local
+  displayName: "WARP 本地充电桩（只读）"
+  connectorKey: tinkerforge-warp-ws-local
+  version: "1.0.0"
+spec:
+  image: registry.example.com/thingspanel/thingspanel-connector-tinkerforge-warp-ws-local:1.0.0
+  httpPort: 9001
+  healthCheckPath: /health
+  mqttTopicPrefix: "plugin/tinkerforge-warp-ws-local/"
+  deviceTypeSupport: direct
+  httpCallbacksEnabled: true
+  additionalInfo:
+    integration_kind: service_access
+  envVars:
+    LOG_LEVEL: "info"
+    SERVICE_SYNC_INTERVAL: "60s"
+    WARP_ALLOWED_CIDRS: "192.0.2.10/32"
+  resources:
+    cpuRequest: "100m"
+    memoryRequest: "64Mi"
+    cpuLimit: "500m"
+    memoryLimit: "256Mi"

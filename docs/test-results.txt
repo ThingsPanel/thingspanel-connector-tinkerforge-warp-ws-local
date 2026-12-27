@@ -1,0 +1,43 @@
+=== RUN   TestLocalMQTTWire
+--- PASS: TestLocalMQTTWire (0.09s)
+=== RUN   TestAllWarpModels
+=== RUN   TestAllWarpModels/warp-Smart
+=== RUN   TestAllWarpModels/warp-Pro
+=== RUN   TestAllWarpModels/warp2-Smart
+=== RUN   TestAllWarpModels/warp2-Pro
+=== RUN   TestAllWarpModels/warp3-Smart
+=== RUN   TestAllWarpModels/warp3-Pro
+=== RUN   TestAllWarpModels/warp4-Smart
+=== RUN   TestAllWarpModels/warp4-Pro
+--- PASS: TestAllWarpModels (0.08s)
+    --- PASS: TestAllWarpModels/warp-Smart (0.01s)
+    --- PASS: TestAllWarpModels/warp-Pro (0.01s)
+    --- PASS: TestAllWarpModels/warp2-Smart (0.01s)
+    --- PASS: TestAllWarpModels/warp2-Pro (0.01s)
+    --- PASS: TestAllWarpModels/warp3-Smart (0.01s)
+    --- PASS: TestAllWarpModels/warp3-Pro (0.01s)
+    --- PASS: TestAllWarpModels/warp4-Smart (0.01s)
+    --- PASS: TestAllWarpModels/warp4-Pro (0.01s)
+=== RUN   TestSeparateEnergyManager
+=== RUN   TestSeparateEnergyManager/Smart
+=== RUN   TestSeparateEnergyManager/Pro
+--- PASS: TestSeparateEnergyManager (0.09s)
+    --- PASS: TestSeparateEnergyManager/Smart (0.04s)
+    --- PASS: TestSeparateEnergyManager/Pro (0.05s)
+=== RUN   TestRejectMalformedAndUnauthorized
+--- PASS: TestRejectMalformedAndUnauthorized (0.01s)
+=== RUN   TestSDKDiscoveryAndForm
+--- PASS: TestSDKDiscoveryAndForm (0.04s)
+=== RUN   TestMockPlatformLifecycle
+--- PASS: TestMockPlatformLifecycle (15.25s)
+=== RUN   TestDigestVector
+--- PASS: TestDigestVector (0.00s)
+=== RUN   TestMeterIndexAndNullOmission
+--- PASS: TestMeterIndexAndNullOmission (0.01s)
+=== RUN   TestRedirectAndTLSFailClosed
+2026/12/28 03:24:40 http: TLS handshake error from 127.0.0.1:57308: remote error: tls: bad certificate
+--- PASS: TestRedirectAndTLSFailClosed (0.02s)
+PASS
+ok  	github.com/ThingsPanel/thingspanel-connector-tinkerforge-warp-ws-local	16.991s
+
+Go vet pass; Linux arm64 and amd64 CGO_ENABLED=0 build pass and file confirms static ELF for each architecture.

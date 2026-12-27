@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-27T19:24:21.503217+00:00",
+  "organization": "ThingsPanel",
+  "repo_count": 252,
+  "open_pr_count": 52,
+  "keyword_regex": "tinkerforge|warp|websocket",
+  "repo_matches": [],
+  "open_pr_matches": [],
+  "exact_repo_lookup": "404",
+  "public_market_endpoint": "https://r.thingspanel.cn/api/market/templates?page=1&page_size=100",
+  "public_market_count": 16,
+  "public_market_matches": [],
+  "local_matches": [],
+  "existing_reuse": "Kit SDK v1.1.0 and first-party P010 service lifecycle. Generic HTTP polling cannot consume WS event stream; MQTT existing integrations do not implement WARP WS Digest and meter ID mappings."
+}

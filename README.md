@@ -1,0 +1,35 @@
+# ThingsPanel Tinkerforge WARP WS local (P059)
+
+TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro 和 WARP2+独立 Energy Manager 的只读设备信息及遥测；不实现充电启动/停止、限流、自动相切换、继电器或控制指令。没有模拟实际硬件的授权，也不会改变设备设置。
+
+## 安装和配置
+- 先核查设备本机 HTTP(S)/WebSocket API 支持，保持真实设备既有授权和控制策略。默认仅允许明确批准的本地 IP/CIDR，`WARP_ALLOWED_CIDRS` 必须由管理员配置，不能 /0。文档保留地址 192.0.2.10/11 **不是实际设备**。
+- 构建 `go build ./...`，或 `docker build -t local/tp819-warp:1.0.0 .`（管理平台真实安装需通过经批准签名目录且 image_id 为实际不可变镜像，详见 Kit 安装流程）。示例 catalog image_id 是占位符，不可用于安装；不代表已发布。
+- 管理平台通过 SDK 注入 `TP_PLUGIN_RUNTIME_TOKEN`、`CONNECTOR_SERVICE_IDENTIFIER=tinkerforge-warp-ws-local`、`CONNECTOR_INSTANCE_ID`、连接地址 `THINGSPANEL_BACKEND_URL`、MQTT broker `TP_MQTT_BROKER`。端口 9001，/health；`SERVICE_SYNC_INTERVAL` 默认 60s。
+- 租户接入凭证表单：`endpoint` 为 HTTP(S) origin，不含路径、URL凭据或查询。HTTPS 使用操作系统证书验证；HTTP仅限经批准本地网络，Digest MD5/SHA-256 qop auth（旧无 qop也支持），无 Basic 或自动降级。Digest 在 HTTP 下不加密数据，优先使用 HTTPS 并核对设备固件支持。仅需配置设备已有账号，不自动启用任何认证选项。不向重定向目标发送凭据。凭证字段 username/password 非 URL；Digest 凭证本身由 ThingsPanel 受控凭证流程保存，不在日志、设备发现响应或模型字段输出。
+- 可选独立 WEM：`energy_manager_endpoint`、`energy_manager_username`、`energy_manager_password`；验证 WEM 独立 UID/类型，主连接与 WEM 角色隔离，不把 WEM 电表/EVSE 数据混入充电桩。仅当存在独立设备且授权时使用。若任一要求的端点失败，整次采样失败，不构造零值。
+- `meter_index` 默认0（0–31），选中已配置电表；`timeout_seconds` 2–30默认10；`interval_seconds` 5–3600默认15。每次采样 GET /info/name、/info/features、只读 /ws WebSocket 初始事件快照，限制消息大小、事件数、超时，失败退避并重连。未收到合法状态/所声明电表字段时不上报，保留真实零。已发新电表 ID 后废弃旧映射，数组长度不等/重复 ID 拒绝。
+- 服务发现以设备 UID 稳定 hash 为身份（非原始 UID），protocol_config 同时保留原始发现 `device_number` 和 `remote_id`；绑定外层平台命名空间 ID 不覆盖。每个设备单独 MQTT token 会话，埋点按 SDK 默认主题，解绑取消 worker。
+
+## 字段
+|字段|含义/单位|
+|---|---|
+|warp_type|设备 API 类型字符串|
+|iec61851_state_raw|原始 CP 状态：0/1/2 上游表示 A/B/C，其他不自行解释|
+|configured_external_current_a / configured_user_current_a|设定电流 mA→A，不代表实际充电电流|
+|user_enabled|设备用户使能状态布尔，只读|
+|active_power_w|有符号有功 W；保持原符号，不自行假定正负方向|
+|import_energy_kwh / relative_energy_kwh|电表绝对/相对电能 kWh，relative 仅旧 meter/values API|
+|voltage_l{1,2,3}_v / current_l{1,2,3}_a|相电压 V/电流 A，只报告实际收到|
+|vehicle_soc_pct|已启用 ISO15118 的 WARP4 可选百分数，null/缺失不报；不采 MAC/RFID|
+|pm_external_control_raw / pm_active_phases|独立 WEM / 集成 PM 的状态原始代码、1或3相状态，非控制命令|
+|observed_at|采样 UTC 时间，不冒充设备时钟|
+
+现代 meter IDs 74 功率，209 进口电能，13/17/21 相电流，1/2/3 相电压；旧 meter/all_values 前3电压、后3电流；legacy meter values 与现代接口互斥。来源固定 evcc 修订及厂家 API，见 docs/source-evidence.json。实际固件版本、机型功能、单位及符号必须由真机确认。WARP4 SoC 需要对应支持的固件和已启用设备功能，不自动更改配置。
+
+## 测试和状态
+`go test -race -v ./...`（本机有 mosquitto 会执行真实 wire 回放；没有则测试明确标记 skipped），`go vet ./...`。
+覆盖 8 款 WARP Smart/Pro 以及 WARP2 两款+WEM、Digest 两端认证、模型身份、现代与旧 meter、0/负值、缺失字段、权限拒绝、TLS、重连/隔离及 SDK mock platform、MQTT wire。本机模拟并非平台验收或真机；正式 ThingsPanel v1.4.10 插件安装、绑定、历史、真机与公开发布仍待验证。参见 docs/acceptance.md。
+
+## 来源与权利
+实现为本地只读协议字段的新编写，SDK 生命周期参考本组织 Kit service-go 及 P010（3d8c99c4），不复制 evcc 对设备的控制实现。第三方模块许可文本在 licenses/；SDK 固定 v1.1.0 包无独立 LICENSE，需维护者核权后对外分发。免费策略不等同于授予第一方开源许可，本仓库不声明第一方许可证，待所有者决定。

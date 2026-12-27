@@ -1,0 +1,54 @@
+{
+  "pinned_revision": "458a0261dd771587cf944ce4dc2971eade9f9942",
+  "upstream_files": [
+    {
+      "path": "charger/warp-ws.go",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/charger/warp-ws.go",
+      "sha256": "3ad247ff06ae3e641de831aea5804effa92c75c87f80e777617471881b2a1136",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "charger/warp/connection.go",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/charger/warp/connection.go",
+      "sha256": "299d185aa03c27b18e08e209ecc26ec85f962cf5e22daede73e957b253363874",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "charger/warp/types.go",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/charger/warp/types.go",
+      "sha256": "c094c28dc3390da96233c5903d629c814dbf7a78ad35338c3c77c9a39f5c2c46",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "charger/warp/const.go",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/charger/warp/const.go",
+      "sha256": "b0779d8d93af5c98b3332c5b25b15df6e9bb9d7ae797e49ad39555db158555d5",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "templates/definition/charger/tinkerforge-warp-ws.yaml",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/templates/definition/charger/tinkerforge-warp-ws.yaml",
+      "sha256": "12f841cab1152b37e8da171b92ee2bee45c038ef1862894e43d1807209692baa",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "templates/definition/charger/tinkerforge-warp2-em-ws.yaml",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/templates/definition/charger/tinkerforge-warp2-em-ws.yaml",
+      "sha256": "9b2640476861abff9a9591fe580d597096d221484ced2290fe5fc3144ad457dc",
+      "sponsor_header_found": false
+    },
+    {
+      "path": "LICENSES/exclusions.md",
+      "url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/LICENSES/exclusions.md",
+      "sha256": "11c44b042f4eef11ec4f47d10e5c17c0dd6f3fd4007e3dde1655104bf845ce59",
+      "sponsor_header_found": false
+    }
+  ],
+  "official_info_reference": "https://docs.warp-charger.com/docs/mqtt_http/api_reference/info",
+  "official_info_sample_review": "info/name: name,type,display_type,uid, documented warp/warp2/warp3/wem; WARP4 in pinned task source",
+  "official_info_html_sha256": "5a29e3f7b74665d0909bfff995365768a8cd7db8dfc600aeacf6c3263ec2679b",
+  "implementations": "Independently authored read-only protocol implementation from documented fields and factual upstream mappings. No EVCC control code copied; first-party SDK lifecycle scaffold reused from P010. No first-party license declaration.",
+  "official_meter_reference": "https://docs.warp-charger.com/docs/mqtt_http/api_reference/meter",
+  "official_meter_units": "legacy power W, energy_rel kWh since reset, energy_abs kWh since meter manufacture",
+  "official_meter_html_sha256": "d61af73bd2f2bbc9cf2e786827b91b7856f9c6487d7d526a56f8d8515d4591d6"
+}
