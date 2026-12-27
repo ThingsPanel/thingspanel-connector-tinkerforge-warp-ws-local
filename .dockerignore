@@ -1,0 +1,7 @@
+.git
+.github
+ci
+dist
+*.test
+__pycache__
+*.private.json

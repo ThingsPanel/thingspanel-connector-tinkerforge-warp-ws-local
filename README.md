@@ -32,4 +32,4 @@ TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro
 覆盖 8 款 WARP Smart/Pro 以及 WARP2 两款+WEM、Digest 两端认证、模型身份、现代与旧 meter、0/负值、缺失字段、权限拒绝、TLS、重连/隔离及 SDK mock platform、MQTT wire。本机模拟并非平台验收或真机；正式 ThingsPanel v1.4.10 插件安装、绑定、历史、真机与公开发布仍待验证。参见 docs/acceptance.md。
 
 ## 来源与权利
-实现为本地只读协议字段的新编写，SDK 生命周期参考本组织 Kit service-go 及 P010（3d8c99c4），不复制 evcc 对设备的控制实现。第三方模块许可文本在 licenses/；SDK 固定 v1.1.0 包无独立 LICENSE，需维护者核权后对外分发。免费策略不等同于授予第一方开源许可，本仓库不声明第一方许可证，待所有者决定。
+实现为本地只读协议字段的新编写，SDK 生命周期参考本组织 Kit service-go 及 P010（3d8c99c4），不复制 evcc 对设备的控制实现。第三方模块许可文本在 licenses/；SDK v1.1.0 原始发布包未附 LICENSE；所有者 zjhong 已明确授权覆盖该版本（SDK PR #1、提交 b9d144ebf337200717dd606f10512f69ebc5607b，开放 PR 尚未合并）。精确授权文本与 LICENSE_SCOPE、Go 工具链 LICENSE/PATENTS 在 licenses/。免费策略不等同于授予第一方开源许可，本仓库不声明第一方许可证，待所有者决定。

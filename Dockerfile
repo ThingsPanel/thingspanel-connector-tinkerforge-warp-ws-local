@@ -8,7 +8,8 @@ FROM alpine:3.20
 RUN apk add --no-cache ca-certificates && adduser -D -H -u 10001 app
 COPY --from=build /out/app /app
 COPY licenses /licenses
-COPY --from=build /usr/local/go/LICENSE /licenses/go-stdlib-LICENSE.txt
+COPY --from=build /usr/local/go/LICENSE /licenses/go-build-toolchain-LICENSE.txt
+COPY --from=build /usr/local/go/PATENTS /licenses/go-build-toolchain-PATENTS.txt
 USER 10001
 EXPOSE 9001
 ENTRYPOINT ["/app"]
