@@ -10,6 +10,7 @@ COPY --from=build /out/app /app
 COPY licenses /licenses
 COPY --from=build /usr/local/go/LICENSE /licenses/go-build-toolchain-LICENSE.txt
 COPY --from=build /usr/local/go/PATENTS /licenses/go-build-toolchain-PATENTS.txt
+COPY LICENSE LICENSE_SCOPE.md NOTICE /licenses/first-party/
 USER 10001
 EXPOSE 9001
 ENTRYPOINT ["/app"]
