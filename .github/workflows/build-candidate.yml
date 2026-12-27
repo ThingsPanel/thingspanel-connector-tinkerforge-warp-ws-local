@@ -1,11 +1,11 @@
-name: Build verified P059 candidate image
+name: Build Apache-scoped P059 candidate image
 on:
   workflow_dispatch:
 permissions:
   contents: read
   packages: write
 concurrency:
-  group: tinkerforge-warp-ws-local-candidate-3ce5dff
+  group: tinkerforge-warp-ws-local-candidate-6269cc3
   cancel-in-progress: false
 jobs:
   candidate:
@@ -14,9 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          # Exact source proven by P059 v1.4.10 CI 52159665088. Workflows only
-          # differ on the latest main; build the accepted source itself.
-          ref: 3ce5dff5154f780c42e515a32ce78727ff551391
+          # Exact Apache-scoped candidate source. Independent platform CI 52190279532
+          # must pass before release; this build itself is not acceptance.
+          ref: 6269cc35872359f7f0f10468daf96b40296d8072
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
@@ -36,7 +36,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/thingspanel/thingspanel-connector-tinkerforge-warp-ws-local:candidate-3ce5dff
+          tags: ghcr.io/thingspanel/thingspanel-connector-tinkerforge-warp-ws-local:candidate-6269cc3
           provenance: false
           sbom: false
       - name: Verify actual registry manifest and capture digest
