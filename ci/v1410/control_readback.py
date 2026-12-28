@@ -57,12 +57,29 @@ assert observed()=={'write_count':0,'manual_slot_blocked':False}
 print('PASS cross-tenant submission rejected',flush=True)
 
 key='p059-stock-stop-'+secrets.token_hex(10)
+print('CONTROL_GATE positive-submit',flush=True)
 mid=submitted(tenant,key=key)
+print('CONTROL_GATE positive-submit-accepted',flush=True)
+# Report only known receipt state and fixture counters; no credentials,
+# payloads, UUIDs, raw responses or unbounded logs.
+known_states={'accepted','dispatching','broker_acknowledged','device_reported_success','device_reported_failure','expired','failed','publish_failed','timeout','not_found','rejected','fenced','unknown','superseded'}
+last=None
 def successful():
+    global last
     s=status(tenant,mid)
-    return s if s.get('status')=='device_reported_success' else False
-s=wait_for(successful,45)
-assert s['device_id']==device and s['message_id']==mid
+    raw=s.get('status')
+    safe=raw if raw in known_states else 'other'
+    if safe!=last:
+        print('CONTROL_RECEIPT_STATE '+safe,flush=True);last=safe
+    return s if raw=='device_reported_success' else False
+try:
+    s=wait_for(successful,45)
+    assert s['device_id']==device and s['message_id']==mid
+finally:
+    o=observed()
+    count=o['write_count']
+    if count not in (0,1):count='other'
+    print('CONTROL_FIXTURE_OBSERVATION writes='+str(count)+' blocked='+str(o['manual_slot_blocked']).lower(),flush=True)
 assert observed()=={'write_count':1,'manual_slot_blocked':True}
 print('PASS native scoped stop receipt and independent TLS slot readback',flush=True)
 

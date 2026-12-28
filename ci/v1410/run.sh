@@ -201,7 +201,7 @@ set +e
 python3 "$CI/control_readback.py" > "$BASE/private/control-readback.log" 2>&1
 control_rc=$?
 set -e
-grep -E '^PASS (cross-tenant submission rejected|native scoped stop receipt and independent TLS slot readback|native idempotent replay|foreign receipt denied|unsupported start rejected; no state change)$' "$BASE/private/control-readback.log" >> "$E" || true
+grep -E '^(PASS (cross-tenant submission rejected|native scoped stop receipt and independent TLS slot readback|native idempotent replay|foreign receipt denied|unsupported start rejected; no state change)|CONTROL_GATE (positive-submit|positive-submit-accepted)|CONTROL_RECEIPT_STATE (accepted|dispatching|broker_acknowledged|device_reported_success|device_reported_failure|expired|failed|publish_failed|timeout|not_found|rejected|fenced|unknown|superseded|other)|CONTROL_FIXTURE_OBSERVATION writes=(0|1|other) blocked=(true|false))$' "$BASE/private/control-readback.log" >> "$E" || true
 if ((control_rc)); then exit "$control_rc"; fi
 note 'PASS native-control-acceptance'
 STAGE=actual-readback-unbind
