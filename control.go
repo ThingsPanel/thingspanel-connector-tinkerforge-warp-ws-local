@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -149,23 +150,38 @@ func (h *handler) releaseCommand(id string) {
 	h.controlMu.Unlock()
 }
 
-func (h *handler) subscribeStop(ctx context.Context, id, token string, cl mqtt.Client) {
+// A successful SUBACK packet can still carry 0x80 (denied) without Token.Error.
+// Do not mark subscribed until exact QoS 1 grant, and retry on later telemetry loop.
+func subscriptionGranted(t mqtt.Token, filter string) bool {
+	if !t.WaitTimeout(2*time.Second) || t.Error() != nil {
+		return false
+	}
+	r, ok := t.(interface{ Result() map[string]byte })
+	if !ok {
+		return false
+	}
+	qos, exists := r.Result()[filter]
+	return exists && qos == 1
+}
+func (h *handler) subscribeStop(ctx context.Context, id, token string, cl mqtt.Client) bool {
 	if h.info.ServiceIdentifier != "tinkerforge-warp-ws-local" || h.info.BackendURL == "" {
-		return
+		return true
 	}
 	cfg, ok := h.localStopScope(id, token)
 	if !ok {
-		return
+		return true
 	}
 	number := value(cfg, "platform_device_number")
 	if !platformNumberRE.MatchString(number) {
-		return
+		return false
 	}
 	prefix := commandPrefix + number + "/"
-	t := cl.Subscribe(prefix+"+", 1, func(c mqtt.Client, m mqtt.Message) {
+	var granted atomic.Bool
+	filter := prefix + "+"
+	t := cl.Subscribe(filter, 1, func(c mqtt.Client, m mqtt.Message) {
 		topic := m.Topic()
 		mid := strings.TrimPrefix(topic, prefix)
-		if ctx.Err() != nil || m.Retained() || m.Duplicate() || !strings.HasPrefix(topic, prefix) || !commandIDRE.MatchString(mid) || !h.reserveCommand(id, mid) {
+		if !granted.Load() || ctx.Err() != nil || m.Retained() || m.Duplicate() || !strings.HasPrefix(topic, prefix) || !commandIDRE.MatchString(mid) || !h.reserveCommand(id, mid) {
 			return
 		}
 		raw := append([]byte(nil), m.Payload()...)
@@ -188,9 +204,9 @@ func (h *handler) subscribeStop(ctx context.Context, id, token string, cl mqtt.C
 			t.WaitTimeout(2 * time.Second)
 		}()
 	})
-	if !t.WaitTimeout(2*time.Second) || t.Error() != nil {
-		return
-	}
+	ok = subscriptionGranted(t, filter)
+	granted.Store(ok)
+	return ok
 }
 
 func (h *handler) executeStop(ctx context.Context, id, token, number string, cfg map[string]any) error {

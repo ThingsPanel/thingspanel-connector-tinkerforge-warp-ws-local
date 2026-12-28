@@ -129,7 +129,9 @@ func TestStopControlMQTTWire(t *testing.T) {
 	h := newHandler(info, allowLoop(t))
 	h.controlHTTPClient = func(context.Context, source, []*net.IPNet) (*http.Client, error) { return vendor.Client(), nil }
 	h.bound["device-own"] = &binding{cfg: cfg, token: "token"}
-	h.subscribeStop(ctx, "device-own", "token", device)
+	if !h.subscribeStop(ctx, "device-own", "token", device) {
+		t.Fatal("exact command subscription not granted")
+	}
 	send := func(num, id, body string, retain bool) {
 		t.Helper()
 		tok := sub.Publish(commandPrefix+num+"/"+id, 1, retain, body)

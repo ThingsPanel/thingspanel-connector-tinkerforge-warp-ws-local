@@ -16,7 +16,7 @@ state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
 tasks=[
- ('WARP4','TP819-P059-WARP4',{'endpoint':'http://172.31.219.240:8080','interval_seconds':10},
+ ('WARP4','TP819-P059-WARP4',{'endpoint':'https://172.31.219.240:8443','interval_seconds':10,'enable_stop_control':True,'username':'fixture-control','password':'fixture-only-not-real'},
   {'iec61851_state_raw':2,'configured_external_current_a':6,'configured_user_current_a':0,'active_power_w':-125,'import_energy_kwh':3.5,'current_l1_a':0,'voltage_l1_v':230,'vehicle_soc_pct':0,'pm_active_phases':3}),
  ('WARP2WEM','TP819-P059-WARP2',{'endpoint':'http://172.31.219.240:8081','energy_manager_endpoint':'http://172.31.219.240:8082','interval_seconds':10},
   {'iec61851_state_raw':1,'configured_external_current_a':7,'active_power_w':320,'import_energy_kwh':12.5,'relative_energy_kwh':0,'current_l1_a':0,'current_l2_a':4,'current_l3_a':5,'voltage_l1_v':232,'voltage_l2_v':233,'voltage_l3_v':234,'pm_active_phases':1,'pm_external_control_raw':1})
@@ -33,8 +33,8 @@ for task,uid,config,expected in tasks:
     expected_id='warp-'+sha256(('warp:'+uid).encode()).hexdigest()[:32]
     ident=json.loads(device['protocol_config'])
     assert expected_id==device.get('device_number')==ident.get('remote_id')==ident.get('device_number')
-    name='TP819-LAB-'+task+'-read-only-model'
-    t=api('POST','/api/v1/device/template',tenant,{'name':name,'description':'Read-only synthetic lab fixture; no actual equipment'})
+    name='TP819-LAB-'+task+'-synthetic-model'
+    t=api('POST','/api/v1/device/template',tenant,{'name':name,'description':'Synthetic lab fixture; no actual equipment'})
     if isinstance(t,dict) and t.get('id'):tid=t['id']
     else:
         items=api('GET','/api/v1/device/template',tenant,query={'name':name,'page':1,'page_size':10})
@@ -44,6 +44,8 @@ for task,uid,config,expected in tasks:
     for key in expected:
         unit='W' if key.endswith('_w') else 'kWh' if key.endswith('_kwh') else 'A' if key.endswith('_a') else 'V' if key.endswith('_v') else '%' if key.endswith('_pct') else ''
         api('POST','/api/v1/device/model/telemetry',tenant,{'data_identifier':key,'data_name':key,'unit':unit,'data_type':'Number','read_write_flag':'R','description':'Read-only synthetic fixture value','device_template_id':tid})
+    if task=='WARP4':
+        api('POST','/api/v1/device/model/commands',tenant,{'device_template_id':tid,'data_identifier':'stop_charging','data_name':'Stop charging (synthetic only)','params':'[]','description':'Fixture control; no actual equipment'})
     new=api('POST','/api/v1/device_config',tenant,{'name':'TP819-LAB-'+task+'-config','device_type':'1','protocol_type':'MQTT','device_conn_type':'B','device_template_id':tid})
     assert new.get('id');persist(task,{'config_id':new['id']})
     result=api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':a['id'],'device_list':[{'device_name':'TP819-LAB-'+task,'device_number':device['device_number'],'device_config_id':new['id'],'protocol_config':device['protocol_config']}]})

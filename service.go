@@ -219,6 +219,7 @@ func (h *handler) clearBindings() {
 func (h *handler) worker(ctx context.Context, id, token, remote string, c endpointConfig, done chan struct{}) {
 	defer close(done)
 	var client mqtt.Client
+	subscribed := false
 	defer func() {
 		if client != nil {
 			client.Disconnect(100)
@@ -235,10 +236,10 @@ func (h *handler) worker(ctx context.Context, id, token, remote string, c endpoi
 		}
 		if e != nil || s.remoteID != remote {
 			failures++
-			_ = h.publish(ctx, id, token, nil, &client)
+			_ = h.publish(ctx, id, token, nil, &client, &subscribed)
 		} else {
 			failures = 0
-			_ = h.publish(ctx, id, token, &s, &client)
+			_ = h.publish(ctx, id, token, &s, &client, &subscribed)
 		}
 		wait := c.interval
 		if failures > 0 {
@@ -260,7 +261,7 @@ func (h *handler) worker(ctx context.Context, id, token, remote string, c endpoi
 		}
 	}
 }
-func (h *handler) publish(ctx context.Context, id, token string, s *sample, client *mqtt.Client) error {
+func (h *handler) publish(ctx context.Context, id, token string, s *sample, client *mqtt.Client, subscribed *bool) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -283,7 +284,10 @@ func (h *handler) publish(ctx context.Context, id, token string, s *sample, clie
 			return errors.New("MQTT connection failed")
 		}
 		*client = next
-		h.subscribeStop(ctx, id, token, next)
+		*subscribed = false
+	}
+	if !*subscribed {
+		*subscribed = h.subscribeStop(ctx, id, token, *client)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

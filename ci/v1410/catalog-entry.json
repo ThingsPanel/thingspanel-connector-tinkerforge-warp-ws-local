@@ -2,7 +2,7 @@
   "id": "tinkerforge-warp-ws-local",
   "version": "1.0.0",
   "kind": "service",
-  "description": "Tinkerforge WARP local read-only charger",
+  "description": "Tinkerforge WARP local synthetic control qualification only",
   "image_id": "__IMAGE_ID__",
   "image_platform": "linux/amd64",
   "entrypoint": "/app",
@@ -26,7 +26,7 @@
     "service_plugin": {
       "name": "tinkerforge-warp-ws-local",
       "service_type": 2,
-      "description": "Tinkerforge WARP local read-only charger",
+      "description": "Tinkerforge WARP local synthetic control qualification only",
       "config": {
         "sub_topic_prefix": "plugin/tinkerforge-warp-ws-local/",
         "http_address": "{alias}:{http_port}"

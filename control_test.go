@@ -160,3 +160,33 @@ func TestCommandDedup(t *testing.T) {
 		t.Fatal("old command cache did not expire")
 	}
 }
+
+type fakeSubAck struct {
+	result map[string]byte
+	wait   bool
+	err    error
+}
+
+func (f fakeSubAck) Wait() bool                     { return f.wait }
+func (f fakeSubAck) WaitTimeout(time.Duration) bool { return f.wait }
+func (f fakeSubAck) Done() <-chan struct{}          { ch := make(chan struct{}); close(ch); return ch }
+func (f fakeSubAck) Error() error                   { return f.err }
+func (f fakeSubAck) Result() map[string]byte        { return f.result }
+func TestSubscriptionGrantNotTokenSuccess(t *testing.T) {
+	filter := "plugin/tinkerforge-warp-ws-local/devices/command/svc-own/+"
+	for _, f := range []fakeSubAck{
+		{map[string]byte{filter: 0x80}, true, nil},
+		{map[string]byte{filter: 0}, true, nil},
+		{map[string]byte{"other": 1}, true, nil},
+		{map[string]byte{filter: 1}, false, nil},
+		{map[string]byte{filter: 1}, true, fmt.Errorf("denied")},
+	} {
+		if subscriptionGranted(f, filter) {
+			t.Fatalf("non-QoS1 grant accepted: %+v", f)
+		}
+	}
+	// Simulate later scope sync: a retry only becomes subscribed after QoS1 SUBACK.
+	if !subscriptionGranted(fakeSubAck{map[string]byte{filter: 1}, true, nil}, filter) {
+		t.Fatal("later valid grant rejected")
+	}
+}
