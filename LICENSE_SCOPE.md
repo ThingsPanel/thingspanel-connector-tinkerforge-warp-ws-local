@@ -23,3 +23,21 @@ vendor API access, fee waiver, real-device compatibility or marketplace
 approval is implied. Provider-specific usage and redistribution restrictions
 apply independently to actual network/data access. Historical test evidence
 at older revisions remains unchanged; new image requires new platform evidence.
+
+## P059 1.0.2 first-party scope extension
+
+The owner has instructed that the free task's ThingsPanel-owned implementation
+be licensed Apache-2.0 and has authorized the narrow monitoring plus stop-only
+increment. This identifies the first-party code at the verified immutable
+source candidate `f94274845238f0cc3794b8f52ced722adc1d85db` (including the
+managed-binding security correction `c1a706569eb7aa29cb043b12d338443cb5b2042d`):
+existing WARP monitoring, explicitly enabled per-device `stop_charging` only,
+and associated first-party tests, local synthetic fixtures, CI and docs.
+The earlier historical monitoring grant above is retained, not rewritten.
+The new scope is source and binary distribution of this first-party free
+connector; it is not a vendor firmware, external API usage, sponsor/paid
+feature, separate Kit repository or third-party license grant.
+SDK v1.1.0 affirmative scope was merged at SDK PR #1 commit
+`01080bb994fe7c1f882da1a1d90f127b42854413`; prior tag/checksums stay unchanged.
+The actual source-only synthetic platform receipt does not itself establish
+hardware compatibility, packaged image acceptance or an approved release.

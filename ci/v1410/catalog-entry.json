@@ -1,8 +1,8 @@
 {
   "id": "tinkerforge-warp-ws-local",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "kind": "service",
-  "description": "Tinkerforge WARP local read-only charger",
+  "description": "P059 WARP monitoring and explicitly authorized stop-only synthetic test",
   "image_id": "__IMAGE_ID__",
   "image_platform": "linux/amd64",
   "entrypoint": "/app",
@@ -12,8 +12,7 @@
     "CONNECTOR_INSTANCE_ID=tinkerforge-warp-ws-local-1",
     "THINGSPANEL_BACKEND_URL=http://backend:9999",
     "TP_MQTT_BROKER=tcp://mosquitto:1883",
-    "WARP_ALLOWED_CIDRS=172.31.219.240/32",
-    "SERVICE_SYNC_INTERVAL=5s"
+    "SERVICE_SYNC_INTERVAL=10s"
   ],
   "health": {
     "port": 9001,
@@ -24,9 +23,9 @@
     "service_identifier": "tinkerforge-warp-ws-local",
     "http_port": 9001,
     "service_plugin": {
-      "name": "tinkerforge-warp-ws-local",
+      "name": "WARP 本地充电桩：监测与授权停止 [tinkerforge-warp-ws-local]",
       "service_type": 2,
-      "description": "Tinkerforge WARP local read-only charger",
+      "description": "P059 WARP monitoring and explicitly authorized stop-only synthetic test",
       "config": {
         "sub_topic_prefix": "plugin/tinkerforge-warp-ws-local/",
         "http_address": "{alias}:{http_port}"
@@ -36,5 +35,13 @@
   },
   "identity": {
     "token_env": "TP_PLUGIN_RUNTIME_TOKEN"
+  },
+  "env_user": {
+    "WARP_ALLOWED_CIDRS": {
+      "required": true,
+      "secret": false,
+      "description": "Operator-approved exact device/API destination CIDRs, comma separated; /0 forbidden. No management or cloud metadata networks. Required explicit value.",
+      "pattern": "[0-9A-Fa-f:.]+/(?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])(?: *, *[0-9A-Fa-f:.]+/(?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))*"
+    }
   }
 }

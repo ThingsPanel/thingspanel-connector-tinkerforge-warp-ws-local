@@ -43,11 +43,14 @@ PYDIAG
   exit "$rc"
 }
 trap finish EXIT
-note "P059 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
-note "source $(git rev-parse HEAD)"
+note "P059 immutable packaged candidate stock acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
+note "harness $(git rev-parse HEAD)"
+note "exact packaged source 18c2d192e26cdb070e47ba1cd362d2953326ecac; candidate CI52351640059 receipt ca702504207fbf70ccd2e3409d758657647bc2710087adbe47722e2bb0273feb"
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
+step harness-unit-contract python3 -m unittest discover -s "$CI" -p 'test_*contract.py'
+step harness-package-identity-unit python3 -m unittest discover -s "$CI" -p 'test_package_stock_identity.py'
 STAGE=release-source
 git init -q "$BASE/private/installer-source"
 git -C "$BASE/private/installer-source" remote add origin https://github.com/ThingsPanel/thingspanel-installer.git
@@ -123,10 +126,36 @@ STAGE=official-agent-checksum
 printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656' "$BASE/private/tp-agent-linux-amd64" | sha256sum -c --status
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
-# Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p059:local" "$REPO"
+# Pull only exact verified prebuilt candidate. No source build, login, push, stable tags or market calls.
+step pull-exact-packaged-candidate python3 "$CI/package_stock_identity.py" pull "$TP819_PROJECT-p059:local"
+note "PASS exact immutable candidate index sha256:d485f4f3e3083241f0a9d2382ee112cc34be171270e9fd07e1f38ad76bf11de3 AMD64 child sha256:935c81c133cabceccbce3387bb9f985a71ac63ad9db6ad0af72e0b3fbb66d792 config sha256:28775139bee6ecef4b6d24f3857408384331b68ab83f90f0e7cff39351d6cea8"
+# Synthetic TLS trust layer only: certificate generated per disposable runner;
+# no production certificate/trust bypass and private fixture key never enters build context.
+STAGE=synthetic-tls
+mkdir -m 700 "$BASE/private/fixture-tls" "$BASE/private/fixture-ca-image"
+step fixture-root-ca openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=TP819 disposable synthetic fixture CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$BASE/private/fixture-tls/ca-key.pem" -out "$BASE/private/fixture-ca-image/fixture-ca.crt"
+step fixture-leaf-request openssl req -new -newkey rsa:2048 -nodes -subj '/CN=172.31.219.240' -keyout "$BASE/private/fixture-tls/key.pem" -out "$BASE/private/fixture-tls/leaf.csr"
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:172.31.219.240' > "$BASE/private/fixture-tls/leaf-ext.cnf"
+step fixture-certificate openssl x509 -req -in "$BASE/private/fixture-tls/leaf.csr" -CA "$BASE/private/fixture-ca-image/fixture-ca.crt" -CAkey "$BASE/private/fixture-tls/ca-key.pem" -set_serial 1 -days 1 -extfile "$BASE/private/fixture-tls/leaf-ext.cnf" -out "$BASE/private/fixture-tls/cert.pem"
+step fixture-cert-verify openssl verify -CAfile "$BASE/private/fixture-ca-image/fixture-ca.crt" -verify_ip 172.31.219.240 "$BASE/private/fixture-tls/cert.pem"
+# umask 077 is intentional for private files. The independent public CA and
+# leaf certificate must be explicitly readable by the nonroot plugin/fixture.
+chmod 0644 "$BASE/private/fixture-ca-image/fixture-ca.crt" "$BASE/private/fixture-tls/cert.pem"
+chown 0:65534 "$BASE/private/fixture-tls/key.pem"
+chmod 0640 "$BASE/private/fixture-tls/key.pem"
+cat > "$BASE/private/fixture-ca-image/Dockerfile" <<EOF
+FROM $TP819_PROJECT-p059:local
+USER root
+COPY --chmod=0644 fixture-ca.crt /usr/local/share/ca-certificates/tp819-fixture.crt
+RUN update-ca-certificates
+USER 65534:65534
+RUN test -r /usr/local/share/ca-certificates/tp819-fixture.crt && test -r /etc/ssl/certs/ca-certificates.crt
+EOF
+step synthetic-trust-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p059:fixture-ca" "$BASE/private/fixture-ca-image"
+step exact-ca-derivative-identity python3 "$CI/package_stock_identity.py" overlay "$TP819_PROJECT-p059:local" "$TP819_PROJECT-p059:fixture-ca" "$BASE/private/fixture-ca-image/fixture-ca.crt"
+note "PASS CA-only derivative and original immutable app identical SHA256 d50e79b739617939e55caa2f69aa27482907dacb56b0375cea4b08c9c203ee12; all 19 license files exact; original fixture CA absent"
 STAGE=image-policy
-IMAGE=$(docker image inspect "$TP819_PROJECT-p059:local" --format '{{.Id}}')
+IMAGE=$(docker image inspect "$TP819_PROJECT-p059:fixture-ca" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
 import json,subprocess,sys
@@ -147,7 +176,7 @@ step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BA
 step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C "$REPO" build -trimpath -o "$BASE/private/simulator" ./ci/v1410
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
-step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$BASE/private/fixture-tls/cert.pem,target=/fixture-cert.pem,readonly" --mount "type=bind,source=$BASE/private/fixture-tls/key.pem,target=/fixture-key.pem,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
@@ -159,16 +188,40 @@ python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
-step actual-tenant-discovery-bind python3 "$CI/p059_bind.py"
+step actual-running-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
+note 'PASS actual activated /app matches immutable app and operator CIDR/10s reconciliation, nonroot policy'
+step independent-fixture-tls-probe python3 "$CI/fixture_tls_probe.py"
+STAGE=actual-tenant-discovery-bind
+set +e
+python3 "$CI/p059_bind.py" > "$BASE/private/actual-tenant-discovery-bind.log" 2>&1
+bind_rc=$?
+set -e
+grep -E '^BIND_GATE (tenant-init|catalog|plugin-registry|voucher-form|(WARP4|WARP4DENY|WARP2WEM)-(create-access|discovery|discovery-count|discovery-identity|create-template|telemetry-model|command-model|device-config|bind|bound-id|bound-detail))$' "$BASE/private/actual-tenant-discovery-bind.log" >> "$E" || true
+if ((bind_rc)); then
+  python3 "$CI/bind_error_category.py" "$BASE/private/actual-tenant-discovery-bind.log" >> "$E"
+  exit "$bind_rc"
+fi
+note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+step actual-original-monitoring python3 "$CI/readback.py" monitor
+STAGE=native-control-acceptance
+set +e
+python3 "$CI/control_readback.py" > "$BASE/private/control-readback.log" 2>&1
+control_rc=$?
+set -e
+grep -E '^(PASS|FAIL_GATE) CONTROL (managed SDK binding (opt-in|default deny)|first new monitor sample|second new monitor sample|default-deny monitoring sample|cross-tenant submission rejected|native scoped stop receipt and independent TLS slot readback|native idempotent replay no additional write|foreign receipt hidden|negative terminal receipt|default-deny no write (admission-rejected|device-refusal|ack-timeout-no-write-not-permission-denial)|invalid or unsupported command no write|continued original telemetry after control|continued default-deny telemetry)$|^DIAG CONTROL broker grant unobserved; authorized synthetic native receipt is decisive$|^DIAG CONTROL sdk CONTROL sdk_list=(true|false) one_binding=(true|false) device_identity=(true|false) active=(true|false) credential_present=(true|false) origin_match=(true|false) protocol_identity=(true|false) optin_expected=(true|false)$|^CONTROL_FIXTURE_OBSERVATION attempts=(0|1|other) writes=(0|1|other) blocked=(true|false) readback=(true|false)$|^CONTROL_GATE positive-submit-accepted$|^CONTROL_RECEIPT_STATE (accepted|dispatching|broker_acknowledged|device_reported_success|device_reported_failure|device_failed|expired|failed|publish_failed|fenced|timeout|other)$' "$BASE/private/control-readback.log" >> "$E" || true
+if ((control_rc)); then exit "$control_rc"; fi
+note 'PASS native-control-acceptance'
 STAGE=actual-readback-unbind
 set +e
-python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
+python3 "$CI/readback.py" unbind > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (WARP4|WARP2WEM) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) (WARP4|WARP4DENY|WARP2WEM) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS both WARP fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+step refresh-post-unbind-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+step post-unbind-revoke python3 "$CI/control_after_unbind.py"
+note 'PASS WARP4 native stop receipt + independent TLS slot readback, foreign tenant/start/replay/unbound checks and independent same-model default-deny no write; WARP2+WEM monitoring profiles: discovery, binding, current/history, online/unbind'
+note 'PASS PACKAGED STOCK ACCEPTANCE (exact candidate app, disposable fixture CA derivative); synthetic devices only, production signed archive/upgrade/hardware/formal release NOT tested'

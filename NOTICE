@@ -7,3 +7,7 @@ reused/adapted from the internal Connector Kit and ThingsPanel connectors.
 All third-party reference/dependency notices in licenses/ retain their
 original terms. SDK license and scope reproduced separately; toolchain
 license/patent notices are carried under licenses/ in the image.
+
+The free first-party 1.0.2 increment includes only the explicitly opted-in
+WARP stop_charging operation and its security/tests, not other charger
+control or independent WEM control. Historical notices are retained.

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -22,19 +23,24 @@ type binding struct {
 	done  chan struct{}
 }
 type handler struct {
-	info      sdk.ConnectorInfo
-	allow     []*net.IPNet
-	ops       sync.Mutex
-	mu        sync.RWMutex
-	bound     map[string]*binding
-	reconcile chan struct{}
-	discovery chan struct{}
+	info        sdk.ConnectorInfo
+	allow       []*net.IPNet
+	ops         sync.Mutex
+	mu          sync.RWMutex
+	bound       map[string]*binding
+	reconcile   chan struct{}
+	discovery   chan struct{}
+	controlMu   sync.Mutex
+	commandSeen map[string]time.Time
+	commandBusy map[string]bool
+	// optional test fixture client; production always pins and validates HTTPS.
+	controlHTTPClient func(context.Context, source, []*net.IPNet) (*http.Client, error)
 	// Optional injected sink for offline lifecycle tests, never configured at runtime.
 	sink func(string, string, *sample) error
 }
 
 func newHandler(info sdk.ConnectorInfo, allow []*net.IPNet) *handler {
-	return &handler{info: info, allow: allow, bound: map[string]*binding{}, reconcile: make(chan struct{}, 1), discovery: make(chan struct{}, 8)}
+	return &handler{info: info, allow: allow, bound: map[string]*binding{}, reconcile: make(chan struct{}, 1), discovery: make(chan struct{}, 8), commandSeen: map[string]time.Time{}, commandBusy: map[string]bool{}}
 }
 
 func value(m map[string]any, k string) string { s, _ := m[k].(string); return strings.TrimSpace(s) }
@@ -57,11 +63,11 @@ func (h *handler) FormConfig(context.Context) (sdk.FormConfig, error) {
 	props["meter_index"] = map[string]any{"type": "integer", "default": 0, "minimum": 0, "maximum": 31}
 	props["timeout_seconds"] = map[string]any{"type": "integer", "default": 10, "minimum": 2, "maximum": 30}
 	props["interval_seconds"] = map[string]any{"type": "integer", "default": 15, "minimum": 5, "maximum": 3600}
-	return sdk.FormConfig{Schema: map[string]any{"type": "object", "title": "WARP 本地只读 WebSocket", "required": []string{"endpoint"}, "properties": props}, UISchema: map[string]any{"password": map[string]any{"ui:widget": "password"}, "energy_manager_password": map[string]any{"ui:widget": "password"}}}, nil
+	return sdk.FormConfig{Schema: map[string]any{"type": "object", "title": "WARP 本地 WebSocket 监测与可选停止控制", "required": []string{"endpoint"}, "properties": props}, UISchema: map[string]any{"password": map[string]any{"ui:widget": "password"}, "energy_manager_password": map[string]any{"ui:widget": "password"}}}, nil
 }
 func (h *handler) FormConfigFor(ctx context.Context, req sdk.FormConfigRequest) (sdk.FormConfig, error) {
 	if req.FormType == "CFG" {
-		return sdk.FormConfig{Schema: map[string]any{"type": "object", "required": []string{"remote_id"}, "properties": map[string]any{"remote_id": map[string]any{"type": "string", "title": "发现的设备标识"}}}}, nil
+		return sdk.FormConfig{Schema: map[string]any{"type": "object", "required": []string{"remote_id"}, "properties": map[string]any{"remote_id": map[string]any{"type": "string", "title": "发现的设备标识"}, "device_number": map[string]any{"type": "string", "title": "发现的设备编号"}, "enable_stop_control": map[string]any{"type": "boolean", "default": false, "title": "此设备允许充电停止控制（必须具备设备 HTTPS Digest 授权）"}}}}, nil
 	}
 	return h.FormConfig(ctx)
 }
@@ -92,7 +98,7 @@ func (h *handler) ListDevices(ctx context.Context, req sdk.DeviceListRequest) (s
 	}
 	list := []sdk.DiscoveredDevice{}
 	if req.Page <= 1 {
-		list = append(list, sdk.DiscoveredDevice{DeviceName: s.name, DeviceNumber: s.remoteID, Description: "Local read-only WARP snapshot", ProtocolConfig: marshal(map[string]any{"remote_id": s.remoteID, "device_number": s.remoteID})})
+		list = append(list, sdk.DiscoveredDevice{DeviceName: s.name, DeviceNumber: s.remoteID, Description: "Local WARP telemetry; optional authenticated stop control", ProtocolConfig: marshal(map[string]any{"remote_id": s.remoteID, "device_number": s.remoteID})})
 	}
 	return sdk.DeviceListResponse{Total: 1, List: list}, nil
 }
@@ -147,8 +153,17 @@ func (h *handler) replaceLocked(id, token string, cfg map[string]any) error {
 	go h.worker(ctx, id, token, remote, c, b.done)
 	return nil
 }
+
+// Only authenticated managed reconciliation can establish stop scope.
+func callbackMonitorConfig(cfg map[string]any) map[string]any {
+	out := clone(cfg)
+	delete(out, "enable_stop_control")
+	delete(out, "platform_device_number")
+	delete(out, "managed_stop_scope")
+	return out
+}
 func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error {
-	return h.replace(req.DeviceID, req.AccessToken, req.DeviceConfig)
+	return h.replace(req.DeviceID, req.AccessToken, callbackMonitorConfig(req.DeviceConfig))
 }
 func (h *handler) OnConfigUpdate(_ context.Context, req sdk.ConfigUpdateRequest) error {
 	h.ops.Lock()
@@ -159,7 +174,7 @@ func (h *handler) OnConfigUpdate(_ context.Context, req sdk.ConfigUpdateRequest)
 	if b == nil {
 		return errors.New("binding not found")
 	}
-	return h.replaceLocked(req.DeviceID, b.token, req.DeviceConfig)
+	return h.replaceLocked(req.DeviceID, b.token, callbackMonitorConfig(req.DeviceConfig))
 }
 func (h *handler) OnDeviceDelete(_ context.Context, req sdk.DeviceDeleteRequest) error {
 	h.ops.Lock()
@@ -212,6 +227,7 @@ func (h *handler) clearBindings() {
 func (h *handler) worker(ctx context.Context, id, token, remote string, c endpointConfig, done chan struct{}) {
 	defer close(done)
 	var client mqtt.Client
+	subscribed := false
 	defer func() {
 		if client != nil {
 			client.Disconnect(100)
@@ -228,10 +244,10 @@ func (h *handler) worker(ctx context.Context, id, token, remote string, c endpoi
 		}
 		if e != nil || s.remoteID != remote {
 			failures++
-			_ = h.publish(ctx, id, token, nil, &client)
+			_ = h.publish(ctx, id, token, nil, &client, &subscribed)
 		} else {
 			failures = 0
-			_ = h.publish(ctx, id, token, &s, &client)
+			_ = h.publish(ctx, id, token, &s, &client, &subscribed)
 		}
 		wait := c.interval
 		if failures > 0 {
@@ -253,7 +269,7 @@ func (h *handler) worker(ctx context.Context, id, token, remote string, c endpoi
 		}
 	}
 }
-func (h *handler) publish(ctx context.Context, id, token string, s *sample, client *mqtt.Client) error {
+func (h *handler) publish(ctx context.Context, id, token string, s *sample, client *mqtt.Client, subscribed *bool) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -268,7 +284,7 @@ func (h *handler) publish(ctx context.Context, id, token string, s *sample, clie
 			(*client).Disconnect(50)
 		}
 		sum := sha256.Sum256([]byte(h.info.InstanceID + "\x00" + id))
-		opts := mqtt.NewClientOptions().AddBroker(h.info.MQTTBroker).SetClientID("warp-" + hex.EncodeToString(sum[:16])).SetUsername(token).SetConnectTimeout(5 * time.Second).SetAutoReconnect(false)
+		opts := mqtt.NewClientOptions().AddBroker(h.info.MQTTBroker).SetClientID("warp-" + hex.EncodeToString(sum[:16])).SetUsername(token).SetConnectTimeout(5 * time.Second).SetAutoReconnect(false).SetCleanSession(true)
 		next := mqtt.NewClient(opts)
 		t := next.Connect()
 		if !t.WaitTimeout(6*time.Second) || t.Error() != nil {
@@ -276,6 +292,10 @@ func (h *handler) publish(ctx context.Context, id, token string, s *sample, clie
 			return errors.New("MQTT connection failed")
 		}
 		*client = next
+		*subscribed = false
+	}
+	if !*subscribed {
+		*subscribed = h.subscribeStop(ctx, id, token, *client)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

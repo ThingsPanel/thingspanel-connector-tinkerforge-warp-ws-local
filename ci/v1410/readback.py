@@ -2,9 +2,10 @@
 """Assert actual product API data, not simulator or direct broker reads."""
 from lab_api import *
 from math import isclose
+import sys
 admin, tenant=init()
 state=read_private('p059-bound-ids.json')
-assert set(state)=={'WARP4','WARP2WEM'}
+assert set(state)=={'WARP4','WARP4DENY','WARP2WEM'}
 
 def equal_number(v,w):
     return not isinstance(v,bool) and isinstance(v,(float,int)) and isclose(v,w,rel_tol=0,abs_tol=1e-8)
@@ -54,6 +55,10 @@ for task,info in state.items():
     wait_for(task+' online through tenant API',lambda:online(info))
 # All device IDs here were created by this run in the fresh, isolated test tenant.
 # Official deletion removes the test binding; validate independent discovery reports unbound.
+if sys.argv[1:] == ["monitor"]:
+    print("PASS all original monitoring gates")
+    sys.exit(0)
+assert sys.argv[1:] == ["unbind"]
 for task,info in state.items():
     api('DELETE','/api/v1/device/'+info['device_id'],tenant)
     wait_for(task+' unbound device discovery',lambda:discovered(info,False),90)
