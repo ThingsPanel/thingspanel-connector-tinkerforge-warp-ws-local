@@ -105,7 +105,7 @@ func TestStopControlMQTTWire(t *testing.T) {
 	v := map[string]any{"endpoint": vendor.URL, "username": "user", "password": "fake", "enable_stop_control": true}
 	sum := sha256.Sum256([]byte("warp:WIRE"))
 	remote := "warp-" + hex.EncodeToString(sum[:16])
-	p := map[string]any{"remote_id": remote, "device_number": remote}
+	p := map[string]any{"remote_id": remote, "device_number": remote, "enable_stop_control": true}
 	cfg := clone(v)
 	cfg["remote_id"] = remote
 	cfg["device_number"] = remote

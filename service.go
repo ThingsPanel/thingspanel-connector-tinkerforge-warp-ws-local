@@ -60,7 +60,6 @@ func (h *handler) FormConfig(context.Context) (sdk.FormConfig, error) {
 			props[k].(map[string]any)["inputType"] = "password"
 		}
 	}
-	props["enable_stop_control"] = map[string]any{"type": "boolean", "default": false, "title": "允许充电停止控制（必须具备设备 HTTPS Digest 授权）"}
 	props["meter_index"] = map[string]any{"type": "integer", "default": 0, "minimum": 0, "maximum": 31}
 	props["timeout_seconds"] = map[string]any{"type": "integer", "default": 10, "minimum": 2, "maximum": 30}
 	props["interval_seconds"] = map[string]any{"type": "integer", "default": 15, "minimum": 5, "maximum": 3600}
@@ -68,7 +67,7 @@ func (h *handler) FormConfig(context.Context) (sdk.FormConfig, error) {
 }
 func (h *handler) FormConfigFor(ctx context.Context, req sdk.FormConfigRequest) (sdk.FormConfig, error) {
 	if req.FormType == "CFG" {
-		return sdk.FormConfig{Schema: map[string]any{"type": "object", "required": []string{"remote_id"}, "properties": map[string]any{"remote_id": map[string]any{"type": "string", "title": "发现的设备标识"}}}}, nil
+		return sdk.FormConfig{Schema: map[string]any{"type": "object", "required": []string{"remote_id"}, "properties": map[string]any{"remote_id": map[string]any{"type": "string", "title": "发现的设备标识"}, "device_number": map[string]any{"type": "string", "title": "发现的设备编号"}, "enable_stop_control": map[string]any{"type": "boolean", "default": false, "title": "此设备允许充电停止控制（必须具备设备 HTTPS Digest 授权）"}}}}, nil
 	}
 	return h.FormConfig(ctx)
 }
@@ -154,8 +153,16 @@ func (h *handler) replaceLocked(id, token string, cfg map[string]any) error {
 	go h.worker(ctx, id, token, remote, c, b.done)
 	return nil
 }
+
+// Only authenticated managed reconciliation can establish stop scope.
+func callbackMonitorConfig(cfg map[string]any) map[string]any {
+	out := clone(cfg)
+	delete(out, "enable_stop_control")
+	delete(out, "platform_device_number")
+	return out
+}
 func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error {
-	return h.replace(req.DeviceID, req.AccessToken, req.DeviceConfig)
+	return h.replace(req.DeviceID, req.AccessToken, callbackMonitorConfig(req.DeviceConfig))
 }
 func (h *handler) OnConfigUpdate(_ context.Context, req sdk.ConfigUpdateRequest) error {
 	h.ops.Lock()
@@ -166,7 +173,7 @@ func (h *handler) OnConfigUpdate(_ context.Context, req sdk.ConfigUpdateRequest)
 	if b == nil {
 		return errors.New("binding not found")
 	}
-	return h.replaceLocked(req.DeviceID, b.token, req.DeviceConfig)
+	return h.replaceLocked(req.DeviceID, b.token, callbackMonitorConfig(req.DeviceConfig))
 }
 func (h *handler) OnDeviceDelete(_ context.Context, req sdk.DeviceDeleteRequest) error {
 	h.ops.Lock()

@@ -47,7 +47,7 @@ func TestPostDigestMethodBinding(t *testing.T) {
 }
 func TestStopScope(t *testing.T) {
 	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "fake", "enable_stop_control": true}
-	p := map[string]any{"remote_id": "warp-abc", "device_number": "warp-abc"}
+	p := map[string]any{"remote_id": "warp-abc", "device_number": "warp-abc", "enable_stop_control": true}
 	d := map[string]any{"id": "d", "tenant_id": "tenant", "device_number": "svc-d", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "token"})}
 	a := map[string]any{"tenant_id": "tenant", "voucher": marshal(v), "devices": []any{d}}
 	cfg := clone(v)
@@ -188,5 +188,46 @@ func TestSubscriptionGrantNotTokenSuccess(t *testing.T) {
 	// Simulate later scope sync: a retry only becomes subscribed after QoS1 SUBACK.
 	if !subscriptionGranted(fakeSubAck{map[string]byte{filter: 1}, true, nil}, filter) {
 		t.Fatal("later valid grant rejected")
+	}
+}
+
+// The access voucher may contain a historical true flag; it is not authority
+// for any new or revoked exact device binding. Only protocol bool true counts.
+func TestManagedPerDeviceStopScope(t *testing.T) {
+	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "synthetic", "enable_stop_control": true}
+	p := map[string]any{"remote_id": "warp-abc", "device_number": "warp-abc", "enable_stop_control": true}
+	d := map[string]any{"id": "d", "tenant_id": "tenant", "device_number": "svc-d", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "token"})}
+	other := map[string]any{"id": "other", "tenant_id": "tenant", "device_number": "svc-other", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "other-token"})}
+	a := map[string]any{"tenant_id": "tenant", "voucher": marshal(v), "devices": []any{d, other}}
+	raw := func() []byte { return []byte(marshal([]any{a})) }
+	cfg := managedStopConfig(v, d)
+	if !stopOptIn(cfg) || !findStopScope(raw(), "d", "token", "svc-d", cfg) {
+		t.Fatal("valid exact device scope rejected")
+	}
+	callback := callbackMonitorConfig(cfg)
+	if stopOptIn(callback) || value(callback, "platform_device_number") != "" {
+		t.Fatal("callback can grant stop")
+	}
+	if callback["endpoint"] != v["endpoint"] || callback["remote_id"] != p["remote_id"] {
+		t.Fatal("monitor identity changed")
+	}
+	for _, flag := range []any{nil, false, "true", float64(1), map[string]any{"value": true}} {
+		q := clone(p)
+		if flag == nil {
+			delete(q, "enable_stop_control")
+		} else {
+			q["enable_stop_control"] = flag
+		}
+		d["protocol_config"] = marshal(q)
+		current := managedStopConfig(v, d)
+		if stopOptIn(current) || !stopOptIn(managedStopConfig(v, other)) {
+			t.Fatal("global or other binding inherited")
+		}
+		if findStopScope(raw(), "d", "token", "svc-d", cfg) {
+			t.Fatal("old generation still authorizes revoked per-device stop")
+		}
+		if findStopScope(raw(), "d", "token", "svc-d", current) {
+			t.Fatal("optout or malformed device authorized")
+		}
 	}
 }

@@ -21,7 +21,7 @@ state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
 tasks=[
- ('WARP4','TP819-P059-WARP4',{'endpoint':'https://172.31.219.240:8443','interval_seconds':10,'enable_stop_control':True,'username':'fixture-control','password':'fixture-only-not-real'},
+ ('WARP4','TP819-P059-WARP4',{'endpoint':'https://172.31.219.240:8443','interval_seconds':10,'username':'fixture-control','password':'fixture-only-not-real'},
   {'iec61851_state_raw':2,'configured_external_current_a':6,'configured_user_current_a':0,'active_power_w':-125,'import_energy_kwh':3.5,'current_l1_a':0,'voltage_l1_v':230,'vehicle_soc_pct':0,'pm_active_phases':3}),
  ('WARP2WEM','TP819-P059-WARP2',{'endpoint':'http://172.31.219.240:8081','energy_manager_endpoint':'http://172.31.219.240:8082','interval_seconds':10},
   {'iec61851_state_raw':1,'configured_external_current_a':7,'active_power_w':320,'import_energy_kwh':12.5,'relative_energy_kwh':0,'current_l1_a':0,'current_l2_a':4,'current_l3_a':5,'voltage_l1_v':232,'voltage_l2_v':233,'voltage_l3_v':234,'pm_active_phases':1,'pm_external_control_raw':1})
@@ -62,7 +62,7 @@ for task,uid,config,expected in tasks:
     new=api('POST','/api/v1/device_config',tenant,{'name':'TP819-LAB-'+task+'-config','device_type':'1','protocol_type':'MQTT','device_conn_type':'B','device_template_id':tid})
     assert new.get('id');persist(task,{'config_id':new['id']})
     gate(task+'-bind')
-    result=api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':a['id'],'device_list':[{'device_name':'TP819-LAB-'+task,'device_number':device['device_number'],'device_config_id':new['id'],'protocol_config':device['protocol_config']}]})
+    result=api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':a['id'],'device_list':[{'device_name':'TP819-LAB-'+task,'device_number':device['device_number'],'device_config_id':new['id'],'protocol_config':json.dumps({**ident, 'enable_stop_control': task=='WARP4'},separators=(',',':'))}]})
     gate(task+'-bound-id')
     # Exact CE CreateDeviceBatch returns deviceList; no fuzzy /device/list fallback.
     assert isinstance(result,list) and len(result)==1 and isinstance(result[0],dict)
@@ -76,7 +76,7 @@ for task,uid,config,expected in tasks:
     actual_number='svc-'+sha256((detail['tenant_id']+':'+a['id']+':'+expected_id).encode()).hexdigest()[:32]
     assert detail['device_number']==d['device_number']==actual_number
     external=json.loads(detail['protocol_config'])
-    assert external['remote_id']==expected_id and external['device_number']==expected_id
+    assert external['remote_id']==expected_id and external['device_number']==expected_id and external['enable_stop_control'] is (task=='WARP4')
     persist(task,{'device_id':d['id'],'device_number':expected_id,'platform_device_number':detail['device_number'],'expected':expected})
 assert len({x['device_id'] for x in state.values()})==2
 print('BIND COMPLETE')

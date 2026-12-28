@@ -67,23 +67,13 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 			if id == "" {
 				continue
 			}
-			cfg := clone(voucher)
-			protocol := parseMap(dev["protocol_config"])
-			cfg["remote_id"] = protocol["remote_id"]
-			// The platform may namespace its outer device_number; retain only the original discovery number.
-			delete(cfg, "device_number")
-			if n := value(protocol, "device_number"); n != "" {
-				cfg["device_number"] = n
-			}
-			if n, _ := dev["device_number"].(string); n != "" {
-				cfg["platform_device_number"] = n
-			}
+			cfg := managedStopConfig(voucher, dev)
 			deviceVoucher := parseMap(dev["voucher"])
 			token, _ := deviceVoucher["username"].(string)
 			if old, ok := current[id]; !ok || tokens[id] != token {
-				err = h.OnDeviceAdd(ctx, sdk.DeviceAddRequest{DeviceID: id, DeviceConfig: cfg, AccessToken: token})
+				err = h.replace(id, token, cfg)
 			} else if !sameConfig(old, cfg) {
-				err = h.OnConfigUpdate(ctx, sdk.ConfigUpdateRequest{DeviceID: id, DeviceConfig: cfg})
+				err = h.replace(id, token, cfg)
 			} else {
 				err = nil
 			}
@@ -120,3 +110,27 @@ func sameConfig(a, b map[string]any) bool {
 	return string(x) == string(y)
 }
 func getenv(k string) string { return strings.TrimSpace(os.Getenv(k)) }
+
+// Both authoritative reconciliation and the fresh pre-write scope check must
+// derive the same config. Tenant access voucher is not a per-device stop grant.
+func managedStopConfig(voucher map[string]any, dev map[string]any) map[string]any {
+	cfg := clone(voucher)
+	if cfg == nil {
+		cfg = map[string]any{}
+	}
+	delete(cfg, "enable_stop_control")
+	delete(cfg, "device_number")
+	delete(cfg, "platform_device_number")
+	protocol := parseMap(dev["protocol_config"])
+	cfg["remote_id"] = protocol["remote_id"]
+	if n := value(protocol, "device_number"); n != "" {
+		cfg["device_number"] = n
+	}
+	if n := value(dev, "device_number"); n != "" {
+		cfg["platform_device_number"] = n
+	}
+	if protocol["enable_stop_control"] == true {
+		cfg["enable_stop_control"] = true
+	}
+	return cfg
+}

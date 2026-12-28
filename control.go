@@ -100,14 +100,7 @@ func findStopScope(raw []byte, id, token, number string, local map[string]any) b
 			if rawSecret(tok, "username") != token || rawSecret(tok, "password") != "" {
 				return false
 			}
-			cfg := parseMap(a["voucher"])
-			protocol := parseMap(dev["protocol_config"])
-			cfg["remote_id"] = protocol["remote_id"]
-			delete(cfg, "device_number")
-			if n := value(protocol, "device_number"); n != "" {
-				cfg["device_number"] = n
-			}
-			cfg["platform_device_number"] = number
+			cfg := managedStopConfig(parseMap(a["voucher"]), dev)
 			if !stopOptIn(cfg) || !sameConfig(cfg, local) {
 				return false
 			}
