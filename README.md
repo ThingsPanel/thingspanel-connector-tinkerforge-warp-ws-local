@@ -33,3 +33,6 @@ TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro
 
 ## 来源与权利
 实现为本地只读协议字段的新编写，SDK 生命周期参考本组织 Kit service-go 及 P010（3d8c99c4），不复制 evcc 对设备的控制实现。第三方模块许可文本在 licenses/；SDK v1.1.0 原始发布包未附 LICENSE；所有者 zjhong 已明确授权覆盖该版本（SDK PR #1、提交 b9d144ebf337200717dd606f10512f69ebc5607b，开放 PR 尚未合并）。精确授权文本与 LICENSE_SCOPE、Go 工具链 LICENSE/PATENTS 在 licenses/。2026-12-28 所有者已明确授权免费基础插件第一方自有代码采用 Apache-2.0，范围详见 LICENSE_SCOPE.md；第三方条款不变。
+
+## 1.0.1 stock compatibility test-only candidate
+Approved 1.0.0 source 6269cc35872359f7f0f10468daf96b40296d8072; no functional Go source changes. Image runs UID:GID 65534:65534 for stock v1.4.10 archive metadata. Required operator-approved WARP_ALLOWED_CIDRS has no fixed/default value; exact target network only, /0 rejected. Test branch only, no published marketplace listing, old image tag or production signing changed.
