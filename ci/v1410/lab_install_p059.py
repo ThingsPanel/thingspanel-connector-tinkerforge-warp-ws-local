@@ -7,12 +7,12 @@ assert len(entries)==1,'signed P059 catalog entry absent'
 entry=entries[0]
 print('Verified P059 listed from signed Agent catalog', {'id':entry.get('id'),'version':entry.get('version'),'service_identifier':entry.get('service_identifier')})
 field=entry.get('fields',{}).get('WARP_ALLOWED_CIDRS')
-assert entry.get('version')=='1.0.1' and isinstance(field,dict)
+assert entry.get('version')=='1.0.2' and isinstance(field,dict)
 assert field.get('required') is True and field.get('secret') is False and not field.get('default')
 assert field.get('pattern')
 print('PASS catalog exposes required CIDR operator field without default')
 assert not entry.get('installation'),'fresh isolated run required'
-row=api('POST','/api/v1/plugin/installs',admin,{'plugin_id':'tinkerforge-warp-ws-local','config':{}},headers={'Idempotency-Key':'tp819-lab-p059-uid-v101'})
+row=api('POST','/api/v1/plugin/installs',admin,{'plugin_id':'tinkerforge-warp-ws-local','config':{}},headers={'Idempotency-Key':'tp819-lab-p059-uid-v102-package'})
 assert row.get('state')=='pending_config' and row.get('id') and row.get('generation',0)==0
 assert not row.get('config',{}).get('WARP_ALLOWED_CIDRS')
 print('PASS missing CIDR stays pending_config without starting plugin')
@@ -36,6 +36,7 @@ for i in range(60):
     view={k:row.get(k) for k in ('id','plugin_id','state','desired','health','version','generation','op_step','error_code')}
     print('P059 install',view,flush=True)
     if row.get('state')=='enabled':
+        assert row.get('version')=='1.0.2'
         save_private('p059-install-evidence.json',view)
         break
     if row.get('state') in ('failed','disabled','error'):

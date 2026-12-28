@@ -43,12 +43,14 @@ PYDIAG
   exit "$rc"
 }
 trap finish EXIT
-note "P059 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
-note "source $(git rev-parse HEAD)"
+note "P059 immutable packaged candidate stock acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
+note "harness $(git rev-parse HEAD)"
+note "exact packaged source 18c2d192e26cdb070e47ba1cd362d2953326ecac; candidate CI52351640059 receipt ca702504207fbf70ccd2e3409d758657647bc2710087adbe47722e2bb0273feb"
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
-step harness-unit-contract python3 -m unittest discover -s "$CI" -p 'test_control_contract.py'
+step harness-unit-contract python3 -m unittest discover -s "$CI" -p 'test_*contract.py'
+step harness-package-identity-unit python3 -m unittest discover -s "$CI" -p 'test_package_stock_identity.py'
 STAGE=release-source
 git init -q "$BASE/private/installer-source"
 git -C "$BASE/private/installer-source" remote add origin https://github.com/ThingsPanel/thingspanel-installer.git
@@ -124,8 +126,9 @@ STAGE=official-agent-checksum
 printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656' "$BASE/private/tp-agent-linux-amd64" | sha256sum -c --status
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
-# Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p059:local" "$REPO"
+# Pull only exact verified prebuilt candidate. No source build, login, push, stable tags or market calls.
+step pull-exact-packaged-candidate python3 "$CI/package_stock_identity.py" pull "$TP819_PROJECT-p059:local"
+note "PASS exact immutable candidate index sha256:d485f4f3e3083241f0a9d2382ee112cc34be171270e9fd07e1f38ad76bf11de3 AMD64 child sha256:935c81c133cabceccbce3387bb9f985a71ac63ad9db6ad0af72e0b3fbb66d792 config sha256:28775139bee6ecef4b6d24f3857408384331b68ab83f90f0e7cff39351d6cea8"
 # Synthetic TLS trust layer only: certificate generated per disposable runner;
 # no production certificate/trust bypass and private fixture key never enters build context.
 STAGE=synthetic-tls
@@ -149,6 +152,8 @@ USER 65534:65534
 RUN test -r /usr/local/share/ca-certificates/tp819-fixture.crt && test -r /etc/ssl/certs/ca-certificates.crt
 EOF
 step synthetic-trust-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p059:fixture-ca" "$BASE/private/fixture-ca-image"
+step exact-ca-derivative-identity python3 "$CI/package_stock_identity.py" overlay "$TP819_PROJECT-p059:local" "$TP819_PROJECT-p059:fixture-ca" "$BASE/private/fixture-ca-image/fixture-ca.crt"
+note "PASS CA-only derivative and original immutable app identical SHA256 d50e79b739617939e55caa2f69aa27482907dacb56b0375cea4b08c9c203ee12; all 19 license files exact; original fixture CA absent"
 STAGE=image-policy
 IMAGE=$(docker image inspect "$TP819_PROJECT-p059:fixture-ca" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -184,6 +189,7 @@ python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
 step actual-running-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
+note 'PASS actual activated /app matches immutable app and operator CIDR/10s reconciliation, nonroot policy'
 step independent-fixture-tls-probe python3 "$CI/fixture_tls_probe.py"
 STAGE=actual-tenant-discovery-bind
 set +e
@@ -218,4 +224,4 @@ note 'PASS actual-readback-unbind'
 step refresh-post-unbind-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 step post-unbind-revoke python3 "$CI/control_after_unbind.py"
 note 'PASS WARP4 native stop receipt + independent TLS slot readback, foreign tenant/start/replay/unbound checks and independent same-model default-deny no write; WARP2+WEM monitoring profiles: discovery, binding, current/history, online/unbind'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+note 'PASS PACKAGED STOCK ACCEPTANCE (exact candidate app, disposable fixture CA derivative); synthetic devices only, production signed archive/upgrade/hardware/formal release NOT tested'

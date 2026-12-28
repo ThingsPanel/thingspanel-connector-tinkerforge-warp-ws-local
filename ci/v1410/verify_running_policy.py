@@ -17,6 +17,8 @@ hc=x['HostConfig']
 assert hc['ReadonlyRootfs'] is True and 'ALL' in hc['CapDrop']
 assert any(o in ('no-new-privileges','no-new-privileges:true','no-new-privileges=true') for o in hc['SecurityOpt'])
 assert [x for x in x['Config']['Env'] if x.startswith('WARP_ALLOWED_CIDRS=')]==['WARP_ALLOWED_CIDRS=172.31.219.240/32']
+assert [v for v in x['Config']['Env'] if v.startswith('SERVICE_SYNC_INTERVAL=')]==['SERVICE_SYNC_INTERVAL=10s']
+assert run('docker','exec',cid,'sha256sum','/app').split()[0]=='d50e79b739617939e55caa2f69aa27482907dacb56b0375cea4b08c9c203ee12'
 
 assert not [e for e in x['Config']['Env'] if e.startswith('SSL_CERT_FILE=') or e.startswith('SSL_CERT_DIR=')]
 cert=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-ca-image'/'fixture-ca.crt'

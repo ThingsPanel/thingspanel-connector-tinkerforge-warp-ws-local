@@ -29,7 +29,7 @@ def sdk_flags(info, expect):
     assert re.fullmatch(r'svc-[0-9a-f]{32}',number) and re.fullmatch(r'warp-[0-9a-f]{32}',remote)
     assert all(re.fullmatch(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}',v) for v in (cfg,access))
     shell="""set -eu
-        test "$CONNECTOR_SERVICE_IDENTIFIER" = tinkerforge-warp-ws-local && test "$THINGSPANEL_BACKEND_URL" = http://backend:9999 && test "$SERVICE_SYNC_INTERVAL" = 5s && test "$WARP_ALLOWED_CIDRS" = 172.31.219.240/32 || exit 10
+        test "$CONNECTOR_SERVICE_IDENTIFIER" = tinkerforge-warp-ws-local && test "$THINGSPANEL_BACKEND_URL" = http://backend:9999 && test "$SERVICE_SYNC_INTERVAL" = 10s && test "$WARP_ALLOWED_CIDRS" = 172.31.219.240/32 || exit 10
         token="${TP_PLUGIN_RUNTIME_TOKEN:-}"
         if [ -z "$token" ] && [ -n "${TP_PLUGIN_RUNTIME_TOKEN_FILE:-}" ]; then token="$(cat "$TP_PLUGIN_RUNTIME_TOKEN_FILE")" || exit 11; fi
         test -n "$token" || exit 11

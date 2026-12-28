@@ -6,7 +6,7 @@ import ssl
 _,tenant=init()
 info=read_private('control-evidence.private.json')
 bound=read_private('p059-bound-ids.json')
-time.sleep(6) # stock Driver scope refresh cadence 5s
+time.sleep(12) # cover production-compatible plugin reconciliation interval 10s after scope refresh
 for task,did in (('WARP4',info['device']),('WARP4DENY',info['deny_device'])):
     assert bound[task]['device_id']==did
     discover=api('GET','/api/v1/service/access/device/list',tenant,
