@@ -168,6 +168,7 @@ python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
+step actual-running-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
 step actual-tenant-discovery-bind python3 "$CI/p059_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=native-control-acceptance
