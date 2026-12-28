@@ -1,6 +1,6 @@
 # ThingsPanel Tinkerforge WARP WS local (P059)
 
-TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro 和 WARP2+独立 Energy Manager 的只读设备信息及遥测；不实现充电启动/停止、限流、自动相切换、继电器或控制指令。没有模拟实际硬件的授权，也不会改变设备设置。
+TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro 和 WARP2+独立 Energy Manager 设备信息和遥测。本地待验收候选增加可选的充电停止控制，仅在设备支持厂家 HTTPS Digest API 和手动停止槽位且由租户明确启用时使用。不实现远程启动、解除停止、限流、自动相切换、继电器、用户认证或安全设置变更。仅模拟设备测试；未发版、未修改现有资源中心介绍。
 
 ## 安装和配置
 - 先核查设备本机 HTTP(S)/WebSocket API 支持，保持真实设备既有授权和控制策略。默认仅允许明确批准的本地 IP/CIDR，`WARP_ALLOWED_CIDRS` 必须由管理员配置，不能 /0。文档保留地址 192.0.2.10/11 **不是实际设备**。
@@ -10,6 +10,14 @@ TP-819-v2 免费、独立 service 连接器，SDK v1.1.0。WARP1/2/3/4 Smart/Pro
 - 可选独立 WEM：`energy_manager_endpoint`、`energy_manager_username`、`energy_manager_password`；验证 WEM 独立 UID/类型，主连接与 WEM 角色隔离，不把 WEM 电表/EVSE 数据混入充电桩。仅当存在独立设备且授权时使用。若任一要求的端点失败，整次采样失败，不构造零值。
 - `meter_index` 默认0（0–31），选中已配置电表；`timeout_seconds` 2–30默认10；`interval_seconds` 5–3600默认15。每次采样 GET /info/name、/info/features、只读 /ws WebSocket 初始事件快照，限制消息大小、事件数、超时，失败退避并重连。未收到合法状态/所声明电表字段时不上报，保留真实零。已发新电表 ID 后废弃旧映射，数组长度不等/重复 ID 拒绝。
 - 服务发现以设备 UID 稳定 hash 为身份（非原始 UID），protocol_config 同时保留原始发现 `device_number` 和 `remote_id`；绑定外层平台命名空间 ID 不覆盖。每个设备单独 MQTT token 会话，埋点按 SDK 默认主题，解绑取消 worker。
+
+## 设备控制（本地候选，尚未通过正式平台验收）
+
+- 接入凭证明确设置布尔值 `enable_stop_control: true`，同时使用受信任证书 HTTPS 和用户已有 Digest 账号；默认关闭。地址需解析为唯一管理员许可 IP。
+- 平台正式命令模型为 `stop_charging`（无参数）。按受控 MQTT 设备凭证订阅注册前缀 + 平台实际设备号；每次操作先核查服务运行身份、租户、设备绑定、凭证、启用和激活，再校验设备 UID。
+- 仅一次 POST 官方 `/evse/stop_charging`，载荷 `null`；读取独立 GET `/evse/slots` 确认第 4 槽 active 且 max_current=0 后返回命令成功。已有停止状态则不重复写入。此命令控制的是手动充电允许槽位，不保证接触器即时断开，也不承诺具备紧急断电功能。
+- 拒绝其他命令、重复和保留消息、认证失败及绑定变更；不重新自动发出旧命令、不自动解除停止、不修改其他安全/用户/负载管理限制。重新开始充电由设备本身正常授权流程处理。
+- 对缺少官方手动停止槽/HTTPS认证的固件保持监测能力；不伪造控制。独立 WEM 只监测。
 
 ## 字段
 |字段|含义/单位|

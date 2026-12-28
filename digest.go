@@ -14,6 +14,9 @@ import (
 var paramRE = regexp.MustCompile(`(?i)([a-z][a-z0-9_-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^,\s]+))`)
 
 func authDigest(challenge, user, pass, uri string) (string, error) {
+	return authDigestMethod(challenge, user, pass, uri, "GET")
+}
+func authDigestMethod(challenge, user, pass, uri, method string) (string, error) {
 	fail := errors.New("unsupported or invalid digest challenge")
 	if user == "" || !strings.HasPrefix(strings.ToLower(challenge), "digest ") {
 		return "", fail
@@ -63,7 +66,7 @@ func authDigest(challenge, user, pass, uri string) (string, error) {
 		}
 	}
 	ha1 := hash(user + ":" + p["realm"] + ":" + pass)
-	ha2 := hash("GET:" + uri)
+	ha2 := hash(method + ":" + uri)
 	response := hash(ha1 + ":" + p["nonce"] + ":" + ha2)
 	extra := ""
 	if useQOP {
