@@ -22,4 +22,4 @@ for path in ('/info/name','/info/features','/evse/slots'):
   if path=='/info/name':assert d['uid']=='TP819-P059-WARP4' and d['type']=='warp4'
   elif path=='/info/features':assert 'meters' in d
   else:assert d[4]=={'active':True,'max_current':32000}
-with get('/fixture/observed') as r:assert json.load(r)=={'write_count':0,'manual_slot_blocked':False}
+with get('/fixture/observed') as r:assert json.load(r)=={'write_count':0,'manual_slot_blocked':False,'post_write_readbacks':0,'control_attempts':0}

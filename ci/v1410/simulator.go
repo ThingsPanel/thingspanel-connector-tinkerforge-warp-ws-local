@@ -38,40 +38,58 @@ func fixtureDigestOK(r *http.Request) bool {
 	}
 	return f["response"] == hash(hash("fixture-control:warp-fixture:fixture-only-not-real")+":fixture-run-only:"+f["nc"]+":"+f["cnonce"]+":auth:"+hash(r.Method+":"+r.URL.RequestURI()))
 }
+func installControlFixture(mux *http.ServeMux, attempts *atomic.Int32) {
+	var stopped, writes, readbacks atomic.Int32
+	mux.HandleFunc("/evse/slots", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			w.WriteHeader(405)
+			return
+		}
+		n := 32000
+		if stopped.Load() > 0 {
+			n = 0
+			readbacks.Add(1)
+		}
+		_ = json.NewEncoder(w).Encode([]any{nil, nil, nil, nil, map[string]any{"active": true, "max_current": n}})
+	})
+	mux.HandleFunc("/evse/stop_charging", func(w http.ResponseWriter, r *http.Request) {
+		b, e := io.ReadAll(io.LimitReader(r.Body, 64))
+		if e != nil || r.Method != "POST" || string(b) != "null" {
+			w.WriteHeader(400)
+			return
+		}
+		writes.Add(1)
+		stopped.Store(1)
+		w.WriteHeader(200)
+	})
+	// Independent fixture diagnostic, no state-changing route; only isolated TLS fixture.
+	mux.HandleFunc("/fixture/observed", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			w.WriteHeader(405)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"write_count": writes.Load(), "manual_slot_blocked": stopped.Load() > 0, "post_write_readbacks": readbacks.Load(), "control_attempts": attempts.Load()})
+	})
+}
+func protectedFixture(mux *http.ServeMux, attempts *atomic.Int32) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.URL.Path != "/fixture/observed" {
+			attempts.Add(1)
+		}
+		if r.URL.Path != "/fixture/observed" && !fixtureDigestOK(r) {
+			w.Header().Set("WWW-Authenticate", `Digest realm="warp-fixture",nonce="fixture-run-only",algorithm=SHA-256,qop="auth"`)
+			w.WriteHeader(401)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
 func serve(port, typ, uid string, features []string, events []any) {
 	mux := http.NewServeMux()
-	control := port == "8443"
-	var stopped, writes atomic.Int32
+	var attempts atomic.Int32
+	control := port == "8443" || port == "8444"
 	if control {
-		mux.HandleFunc("/evse/slots", func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "GET" {
-				w.WriteHeader(405)
-				return
-			}
-			n := 32000
-			if stopped.Load() > 0 {
-				n = 0
-			}
-			_ = json.NewEncoder(w).Encode([]any{nil, nil, nil, nil, map[string]any{"active": true, "max_current": n}})
-		})
-		mux.HandleFunc("/evse/stop_charging", func(w http.ResponseWriter, r *http.Request) {
-			b, e := io.ReadAll(io.LimitReader(r.Body, 64))
-			if e != nil || r.Method != "POST" || string(b) != "null" {
-				w.WriteHeader(400)
-				return
-			}
-			writes.Add(1)
-			stopped.Store(1)
-			w.WriteHeader(200)
-		})
-		// Independent fixture diagnostic, no state-changing route; only isolated TLS fixture.
-		mux.HandleFunc("/fixture/observed", func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "GET" {
-				w.WriteHeader(405)
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"write_count": writes.Load(), "manual_slot_blocked": stopped.Load() > 0})
-		})
+		installControlFixture(mux, &attempts)
 	}
 
 	mux.HandleFunc("/info/name", func(w http.ResponseWriter, r *http.Request) {
@@ -108,25 +126,20 @@ func serve(port, typ, uid string, features []string, events []any) {
 		c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "synthetic snapshot"), time.Now().Add(time.Second))
 	})
 	if control {
-		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/fixture/observed" && !fixtureDigestOK(r) {
-				w.Header().Set("WWW-Authenticate", `Digest realm="warp-fixture",nonce="fixture-run-only",algorithm=SHA-256,qop="auth"`)
-				w.WriteHeader(401)
-				return
-			}
-			mux.ServeHTTP(w, r)
-		})
-		log.Fatal(http.ListenAndServeTLS(":"+port, "/fixture-cert.pem", "/fixture-key.pem", handler))
+
+		log.Fatal(http.ListenAndServeTLS(":"+port, "/fixture-cert.pem", "/fixture-key.pem", protectedFixture(mux, &attempts)))
 	} else {
 		log.Fatal(http.ListenAndServe(":"+port, mux))
 	}
 }
 func main() {
-	go serve("8443", "warp4", "TP819-P059-WARP4", []string{"meters", "iso15118", "phase_switch"}, []any{
+	warp4Events := []any{
 		evt("evse/state", map[string]any{"iec61851_state": 2}), evt("evse/external_current", map[string]any{"current": 6000}), evt("evse/user_current", map[string]any{"current": 0}),
 		evt("meters/0/value_ids", []int{209, 74, 13, 1, 17}), evt("meters/0/values", []any{3.5, -125, 0, 230, nil}),
 		evt("ev/state", map[string]any{"soc": 0}), evt("power_manager/low_level_state", map[string]any{"is_3phase": true}),
-	})
+	}
+	go serve("8443", "warp4", "TP819-P059-WARP4", []string{"meters", "iso15118", "phase_switch"}, warp4Events)
+	go serve("8444", "warp4", "TP819-P059-WARP4-DENY", []string{"meters", "iso15118", "phase_switch"}, warp4Events)
 	go serve("8081", "warp2", "TP819-P059-WARP2", []string{"meter", "meter_all_values"}, []any{
 		evt("evse/state", map[string]any{"iec61851_state": 1}), evt("evse/external_current", map[string]any{"current": 7000}),
 		evt("meter/values", map[string]any{"power": 320, "energy_abs": 12.5, "energy_rel": 0}), evt("meter/all_values", []any{232, 233, 234, 0, 4, 5}),

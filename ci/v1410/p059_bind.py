@@ -26,6 +26,9 @@ tasks=[
  ('WARP2WEM','TP819-P059-WARP2',{'endpoint':'http://172.31.219.240:8081','energy_manager_endpoint':'http://172.31.219.240:8082','interval_seconds':10},
   {'iec61851_state_raw':1,'configured_external_current_a':7,'active_power_w':320,'import_energy_kwh':12.5,'relative_energy_kwh':0,'current_l1_a':0,'current_l2_a':4,'current_l3_a':5,'voltage_l1_v':232,'voltage_l2_v':233,'voltage_l3_v':234,'pm_active_phases':1,'pm_external_control_raw':1})
 ]
+# Identical command model, independent same-model TLS synthetic endpoint; no opt-in.
+name,uid,config,expected=tasks[0]
+tasks.insert(1,('WARP4DENY',uid+'-DENY',{**config,'endpoint':'https://172.31.219.240:8444'},dict(expected)))
 for task,uid,config,expected in tasks:
     voucher=json.dumps(config,separators=(',',':'))
     persist(task,{'voucher':voucher})
@@ -55,7 +58,7 @@ for task,uid,config,expected in tasks:
     for key in expected:
         unit='W' if key.endswith('_w') else 'kWh' if key.endswith('_kwh') else 'A' if key.endswith('_a') else 'V' if key.endswith('_v') else '%' if key.endswith('_pct') else ''
         api('POST','/api/v1/device/model/telemetry',tenant,{'data_identifier':key,'data_name':key,'unit':unit,'data_type':'Number','read_write_flag':'R','description':'Read-only synthetic fixture value','device_template_id':tid})
-    if task=='WARP4':
+    if task in ('WARP4','WARP4DENY'):
         gate(task+'-command-model')
         api('POST','/api/v1/device/model/commands',tenant,{'device_template_id':tid,'data_identifier':'stop_charging','data_name':'Stop charging (synthetic only)','params':'[]','description':'Fixture control; no actual equipment'})
     gate(task+'-device-config')
@@ -77,6 +80,6 @@ for task,uid,config,expected in tasks:
     assert detail['device_number']==d['device_number']==actual_number
     external=json.loads(detail['protocol_config'])
     assert external['remote_id']==expected_id and external['device_number']==expected_id and external['enable_stop_control'] is (task=='WARP4')
-    persist(task,{'device_id':d['id'],'device_number':expected_id,'platform_device_number':detail['device_number'],'expected':expected})
-assert len({x['device_id'] for x in state.values()})==2
+    persist(task,{'device_id':d['id'],'tenant_id':detail['tenant_id'],'device_number':expected_id,'platform_device_number':detail['device_number'],'expected':expected})
+assert len({x['device_id'] for x in state.values()})==3
 print('BIND COMPLETE')

@@ -48,6 +48,7 @@ note "source $(git rev-parse HEAD)"
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
+step harness-unit-contract python3 -m unittest discover -s "$CI" -p 'test_control_contract.py'
 STAGE=release-source
 git init -q "$BASE/private/installer-source"
 git -C "$BASE/private/installer-source" remote add origin https://github.com/ThingsPanel/thingspanel-installer.git
@@ -189,30 +190,32 @@ set +e
 python3 "$CI/p059_bind.py" > "$BASE/private/actual-tenant-discovery-bind.log" 2>&1
 bind_rc=$?
 set -e
-grep -E '^BIND_GATE (tenant-init|catalog|plugin-registry|voucher-form|(WARP4|WARP2WEM)-(create-access|discovery|discovery-count|discovery-identity|create-template|telemetry-model|command-model|device-config|bind|bound-id|bound-detail))$' "$BASE/private/actual-tenant-discovery-bind.log" >> "$E" || true
+grep -E '^BIND_GATE (tenant-init|catalog|plugin-registry|voucher-form|(WARP4|WARP4DENY|WARP2WEM)-(create-access|discovery|discovery-count|discovery-identity|create-template|telemetry-model|command-model|device-config|bind|bound-id|bound-detail))$' "$BASE/private/actual-tenant-discovery-bind.log" >> "$E" || true
 if ((bind_rc)); then
   python3 "$CI/bind_error_category.py" "$BASE/private/actual-tenant-discovery-bind.log" >> "$E"
   exit "$bind_rc"
 fi
 note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+step actual-original-monitoring python3 "$CI/readback.py" monitor
 STAGE=native-control-acceptance
 set +e
 python3 "$CI/control_readback.py" > "$BASE/private/control-readback.log" 2>&1
 control_rc=$?
 set -e
-grep -E '^(PASS (cross-tenant submission rejected|native scoped stop receipt and independent TLS slot readback|native idempotent replay|foreign receipt denied|unsupported start rejected; no state change)|CONTROL_GATE (positive-submit|positive-submit-accepted)|CONTROL_RECEIPT_STATE (accepted|dispatching|broker_acknowledged|device_reported_success|device_reported_failure|expired|failed|publish_failed|timeout|not_found|rejected|fenced|unknown|superseded|other)|CONTROL_FIXTURE_OBSERVATION writes=(0|1|other) blocked=(true|false))$' "$BASE/private/control-readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) CONTROL (managed SDK binding (opt-in|default deny)|first new monitor sample|second new monitor sample|default-deny monitoring sample|cross-tenant submission rejected|native scoped stop receipt and independent TLS slot readback|native idempotent replay no additional write|foreign receipt hidden|negative terminal receipt|default-deny no write (admission-rejected|device-refusal|ack-timeout-no-write-not-permission-denial)|invalid or unsupported command no write|continued original telemetry after control|continued default-deny telemetry)$|^DIAG CONTROL broker grant unobserved; authorized synthetic native receipt is decisive$|^DIAG CONTROL sdk CONTROL sdk_list=(true|false) one_binding=(true|false) device_identity=(true|false) active=(true|false) credential_present=(true|false) origin_match=(true|false) protocol_identity=(true|false) optin_expected=(true|false)$|^CONTROL_FIXTURE_OBSERVATION attempts=(0|1|other) writes=(0|1|other) blocked=(true|false) readback=(true|false)$|^CONTROL_GATE positive-submit-accepted$|^CONTROL_RECEIPT_STATE (accepted|dispatching|broker_acknowledged|device_reported_success|device_reported_failure|device_failed|expired|failed|publish_failed|fenced|timeout|other)$' "$BASE/private/control-readback.log" >> "$E" || true
 if ((control_rc)); then exit "$control_rc"; fi
 note 'PASS native-control-acceptance'
 STAGE=actual-readback-unbind
 set +e
-python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
+python3 "$CI/readback.py" unbind > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (WARP4|WARP2WEM) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) (WARP4|WARP4DENY|WARP2WEM) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
+step refresh-post-unbind-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 step post-unbind-revoke python3 "$CI/control_after_unbind.py"
-note 'PASS WARP4 native stop receipt + independent TLS slot readback, rejected foreign tenant/start/replay/unbound; WARP2+WEM monitoring profiles: discovery, binding, current/history, online/unbind'
+note 'PASS WARP4 native stop receipt + independent TLS slot readback, foreign tenant/start/replay/unbound checks and independent same-model default-deny no write; WARP2+WEM monitoring profiles: discovery, binding, current/history, online/unbind'
 note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
