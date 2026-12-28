@@ -1,6 +1,6 @@
 # P059 acceptance boundaries
 
-## Historical monitoring baseline (retained original record)
+## Historical monitoring baseline (retained original record; statements below are historical, superseded by subsequent dated evidence)
 - Task fee free; independent standalone repo, no vendor-cloud callbacks, no new device-template repos.
 - Source and dedup evidence reviewed against exact pinned task definitions, read-only vendor field API and pinned evcc MIT source; no sponsor headers in selected files. No actual device calls or settings changed.
 - Offline replay fixtures synthetic, no real device credentials, no physical measurements.
@@ -16,3 +16,20 @@
 - Official Agent unmodified digest baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656; disposable source image SHA256 da6d4c99ba05a630667cc73fa2d1914374f4c8b95834b20e1cdc395ccd3f11e1 includes fixture-only CA, not production binary distribution.
 - Exact WARP4 owner-enabled managed SDK scope and two fresh monitor samples; native receipt accepted→device_reported_success, independent TLS slot4 readback, exactly 1 control attempt and 1 write. Default-denied same-model WARP4: ACK timeout, 0 control attempts and 0 writes; **not a permission-denial receipt**. Foreign tenant, invalid/unimplemented commands, duplicate native idempotency key, and unbinding caused no extra writes. Three profiles WARP4, WARP4DENY and WARP2+WEM current/history/online/unbind verified.
 - Scope does not establish stop on every firmware or physical contactor/current behavior. Existing signed 1.0.1 monitoring release remains unchanged; 1.0.2 formal candidate requires exact dualarch packaging, license and platform upgrade qualification.
+
+
+## Actual immutable package and application acceptance (2026-12-29)
+
+- [Build 52351640059](https://github.com/ThingsPanel/thingspanel-connector-tinkerforge-warp-ws-local/actions/runs/52351640059), attempt1 SUCCESS, artifact 18074051343. Exact packaging source 18c2d192e26cdb070e47ba1cd362d2953326ecac. OCI index `sha256:d485f4f3e3083241f0a9d2382ee112cc34be171270e9fd07e1f38ad76bf11de3`; actual amd64 and arm64 manifests/configs, ELF architectures and 19 notice files verified. Exact candidate receipt SHA256 ca702504207fbf70ccd2e3409d758657647bc2710087adbe47722e2bb0273feb. Official dual archive reconstruction verified without image rebuild. No fixture CA in the immutable originals.
+- [Packaged application stock acceptance 52353167136](https://github.com/ThingsPanel/thingspanel-connector-tinkerforge-warp-ws-local/actions/runs/52353167136), attempt1 SUCCESS, artifact 18074402860, acceptance SHA256 bd78c011013df01831b427ae20027b2d273cc3a4dff4342e656b30199a24b6c2. Stock 1.4.10 used a temporary AMD64 CA-only fixture derivative of this exact image; original and derivative /app SHA256 d50e79b739617939e55caa2f69aa27482907dacb56b0375cea4b08c9c203ee12 and all 19 notices were byte-identical.
+- Actual normal Agent configuration requires operator CIDR, 10s reconciliation and nonroot/read-only runtime. WARP4, WARP4DENY and WARP2+WEM synthetic monitor profiles: current/history/online/unbind, two fresh observations. Enabled WARP4: accepted → device_reported_success, independent HTTPS Digest GET slot4 readback and exactly one control attempt/write. Default-disabled same model: ACK timeout with zero attempts/writes, not a permission-denial receipt. Invalid/unsupported/foreign-tenant/replay/post-unbind cases caused no additional write.
+- Source PR #1 merged 9e9eaff4b6b32f256318fe3e5201030cfa66535f. The package source is an ancestor; intervening paths are CI-only, no runtime or Dockerfile changes. This package acceptance alone did not establish public release/activation or raw original-image install. It does not prove raw positive control, physical contactor opening, all firmware compatibility, actual ARM64/containerd installation or in-place 1.0.1→1.0.2 upgrade.
+
+
+## Actual public default signed original-image monitoring acceptance (2026-12-29)
+
+- Official [plugin-connectors-v1.0.11](https://github.com/ThingsPanel/thingspanel-installer/releases/tag/plugin-connectors-v1.0.11), catalog1.6.7, activated default Pages source 1f5d23ffb2fc51c1b93d1c64432195498534f0a1. Actual four original stock-trust signatures; 95 entries, 94 unchanged.
+- [Run 52373958238](https://github.com/ThingsPanel/thingspanel-installer/actions/runs/52373958238), attempt 1, job 161997106119, artifact 18081888931, SUCCESS. Exact test-only head 62f432f0e652b9fc637c36a202ac2c61d5f63482; artifact SHA256 805f60f048f2a0e4dceea9b793215bde35d9bbbc4fb472b2aec4eab0f158d4ac, acceptance SHA256 6b5750f01c7be4fe0b87b1034197db350452bc3d775ec3edc5e4093d5a4addcf. Stock installer v1.4.10 unchanged.
+- Real on-demand default-catalog install: original image absent before configuration and after missing/invalid CIDR; required explicit fixture CIDR configured through normal API; native enabled/healthy and Agent started. AMD64 production image config SHA256 28775139bee6ecef4b6d24f3857408384331b68ab83f90f0e7cff39351d6cea8; exact /app and 19 notices, no test CA or trust override, UID/GID65534, read-only rootfs, all capabilities dropped, 10s reconciliation. Public archive digest 1b96f062ea61c5be5df27a8a6375b32dac523b65a0c569c7f3ba27725d542652 (6737920 bytes).
+- Native discovery/bind/current/history/online/unbind on WARP4 and WARP2+WEM synthetic HTTP monitoring profiles all PASS. No raw control command or fixture CA; separate same-application CA-only native WARP4 positive stop result above remains distinct.
+- Neither test establishes physical hardware behavior, actual ARM64/containerd installation or existing 1.0.1→1.0.2 in-place upgrade. Resource Center 1.0.2 update is separate from the signed installer release.
