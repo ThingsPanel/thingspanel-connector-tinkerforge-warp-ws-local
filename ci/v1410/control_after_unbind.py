@@ -12,7 +12,7 @@ except RuntimeError:
     pass
 else:
     raise AssertionError('unbound device accepted new command')
-ctx=ssl.create_default_context(cafile=str(ROOT.parent/'private'/'fixture-tls'/'cert.pem'))
+ctx=ssl.create_default_context(cafile=str(ROOT.parent/'private'/'fixture-ca-image'/'fixture-ca.crt'))
 o=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=ctx))
 with o.open('https://172.31.219.240:8443/fixture/observed',timeout=5) as r:
     assert json.load(r)=={'write_count':1,'manual_slot_blocked':True}

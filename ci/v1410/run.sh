@@ -129,10 +129,24 @@ step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p0
 # no production certificate/trust bypass and private fixture key never enters build context.
 STAGE=synthetic-tls
 mkdir -m 700 "$BASE/private/fixture-tls" "$BASE/private/fixture-ca-image"
-step fixture-certificate openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj '/CN=synthetic-warp' -addext 'subjectAltName=IP:172.31.219.240' -keyout "$BASE/private/fixture-tls/key.pem" -out "$BASE/private/fixture-tls/cert.pem"
-chmod 0444 "$BASE/private/fixture-tls/key.pem" "$BASE/private/fixture-tls/cert.pem"
-cp "$BASE/private/fixture-tls/cert.pem" "$BASE/private/fixture-ca-image/fixture-ca.pem"
-printf 'FROM %s-p059:local\nCOPY fixture-ca.pem /fixture-ca.pem\nENV SSL_CERT_FILE=/fixture-ca.pem\n' "$TP819_PROJECT" > "$BASE/private/fixture-ca-image/Dockerfile"
+step fixture-root-ca openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=TP819 disposable synthetic fixture CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$BASE/private/fixture-tls/ca-key.pem" -out "$BASE/private/fixture-ca-image/fixture-ca.crt"
+step fixture-leaf-request openssl req -new -newkey rsa:2048 -nodes -subj '/CN=172.31.219.240' -keyout "$BASE/private/fixture-tls/key.pem" -out "$BASE/private/fixture-tls/leaf.csr"
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:172.31.219.240' > "$BASE/private/fixture-tls/leaf-ext.cnf"
+step fixture-certificate openssl x509 -req -in "$BASE/private/fixture-tls/leaf.csr" -CA "$BASE/private/fixture-ca-image/fixture-ca.crt" -CAkey "$BASE/private/fixture-tls/ca-key.pem" -set_serial 1 -days 1 -extfile "$BASE/private/fixture-tls/leaf-ext.cnf" -out "$BASE/private/fixture-tls/cert.pem"
+step fixture-cert-verify openssl verify -CAfile "$BASE/private/fixture-ca-image/fixture-ca.crt" -verify_ip 172.31.219.240 "$BASE/private/fixture-tls/cert.pem"
+# umask 077 is intentional for private files. The independent public CA and
+# leaf certificate must be explicitly readable by the nonroot plugin/fixture.
+chmod 0644 "$BASE/private/fixture-ca-image/fixture-ca.crt" "$BASE/private/fixture-tls/cert.pem"
+chown 0:65534 "$BASE/private/fixture-tls/key.pem"
+chmod 0640 "$BASE/private/fixture-tls/key.pem"
+cat > "$BASE/private/fixture-ca-image/Dockerfile" <<EOF
+FROM $TP819_PROJECT-p059:local
+USER root
+COPY --chmod=0644 fixture-ca.crt /usr/local/share/ca-certificates/tp819-fixture.crt
+RUN update-ca-certificates
+USER 65534:65534
+RUN test -r /usr/local/share/ca-certificates/tp819-fixture.crt && test -r /etc/ssl/certs/ca-certificates.crt
+EOF
 step synthetic-trust-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p059:fixture-ca" "$BASE/private/fixture-ca-image"
 STAGE=image-policy
 IMAGE=$(docker image inspect "$TP819_PROJECT-p059:fixture-ca" --format '{{.Id}}')

@@ -18,7 +18,9 @@ assert hc['ReadonlyRootfs'] is True and 'ALL' in hc['CapDrop']
 assert any(o in ('no-new-privileges','no-new-privileges:true','no-new-privileges=true') for o in hc['SecurityOpt'])
 assert [x for x in x['Config']['Env'] if x.startswith('WARP_ALLOWED_CIDRS=')]==['WARP_ALLOWED_CIDRS=172.31.219.240/32']
 
-assert [e for e in x['Config']['Env'] if e.startswith('SSL_CERT_FILE=')]==['SSL_CERT_FILE=/fixture-ca.pem']
-cert=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-tls'/'cert.pem'
+assert not [e for e in x['Config']['Env'] if e.startswith('SSL_CERT_FILE=') or e.startswith('SSL_CERT_DIR=')]
+cert=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-ca-image'/'fixture-ca.crt'
 digest=hashlib.sha256(cert.read_bytes()).hexdigest()
-assert run('docker','exec',cid,'sha256sum','/fixture-ca.pem').split()[0]==digest
+assert run('docker','exec',cid,'sha256sum','/usr/local/share/ca-certificates/tp819-fixture.crt').split()[0]==digest
+
+assert run('docker','exec',cid,'stat','-c','%a','/usr/local/share/ca-certificates/tp819-fixture.crt').strip()=='644'

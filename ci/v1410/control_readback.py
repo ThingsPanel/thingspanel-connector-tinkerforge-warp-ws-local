@@ -6,7 +6,7 @@ import ssl
 admin, tenant = init()
 info = read_private('p059-bound-ids.json')['WARP4']
 device = info['device_id']
-cert = ROOT.parent / 'private' / 'fixture-tls' / 'cert.pem'
+cert = ROOT.parent / 'private' / 'fixture-ca-image' / 'fixture-ca.crt'
 assert cert.is_file()
 sslctx = ssl.create_default_context(cafile=str(cert))
 fixture_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPSHandler(context=sslctx))

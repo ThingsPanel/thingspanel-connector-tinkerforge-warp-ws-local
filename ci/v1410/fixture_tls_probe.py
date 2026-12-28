@@ -1,6 +1,6 @@
 """Independently prove synthetic TLS certificate and fixture GET challenge; no writes."""
 import ssl,urllib.request,urllib.error,json,hashlib,os,pathlib
-root=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-tls'/'cert.pem'
+root=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-ca-image'/'fixture-ca.crt'
 base='https://172.31.219.240:8443'
 ctx=ssl.create_default_context(cafile=str(root))
 o=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ctx))
