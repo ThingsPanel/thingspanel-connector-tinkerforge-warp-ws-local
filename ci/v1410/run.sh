@@ -169,7 +169,18 @@ python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
 step actual-running-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
-step actual-tenant-discovery-bind python3 "$CI/p059_bind.py"
+step independent-fixture-tls-probe python3 "$CI/fixture_tls_probe.py"
+STAGE=actual-tenant-discovery-bind
+set +e
+python3 "$CI/p059_bind.py" > "$BASE/private/actual-tenant-discovery-bind.log" 2>&1
+bind_rc=$?
+set -e
+grep -E '^BIND_GATE (tenant-init|catalog|plugin-registry|voucher-form|(WARP4|WARP2WEM)-(create-access|discovery|discovery-count|discovery-identity|create-template|telemetry-model|command-model|device-config|bind|bound-id|bound-detail))$' "$BASE/private/actual-tenant-discovery-bind.log" >> "$E" || true
+if ((bind_rc)); then
+  python3 "$CI/bind_error_category.py" "$BASE/private/actual-tenant-discovery-bind.log" >> "$E"
+  exit "$bind_rc"
+fi
+note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=native-control-acceptance
 set +e

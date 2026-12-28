@@ -1,5 +1,5 @@
 """Check actual activated official Agent container, print no secrets."""
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, pathlib, hashlib
 expected=sys.argv[1]
 assert re.fullmatch(r'sha256:[0-9a-f]{64}',expected)
 def run(*args):
@@ -17,3 +17,8 @@ hc=x['HostConfig']
 assert hc['ReadonlyRootfs'] is True and 'ALL' in hc['CapDrop']
 assert any(o in ('no-new-privileges','no-new-privileges:true','no-new-privileges=true') for o in hc['SecurityOpt'])
 assert [x for x in x['Config']['Env'] if x.startswith('WARP_ALLOWED_CIDRS=')]==['WARP_ALLOWED_CIDRS=172.31.219.240/32']
+
+assert [e for e in x['Config']['Env'] if e.startswith('SSL_CERT_FILE=')]==['SSL_CERT_FILE=/fixture-ca.pem']
+cert=pathlib.Path(os.environ['TP819_LAB_DIR']).parent/'private'/'fixture-tls'/'cert.pem'
+digest=hashlib.sha256(cert.read_bytes()).hexdigest()
+assert run('docker','exec',cid,'sha256sum','/fixture-ca.pem').split()[0]==digest
