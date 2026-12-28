@@ -15,6 +15,10 @@ done
 for n in LICENSE LICENSE_SCOPE.md; do
   gh api "repos/ThingsPanel/device-connector-sdk-go/contents/$n?ref=01080bb994fe7c1f882da1a1d90f127b42854413" --jq .content | base64 -d | cmp - "licenses/thingspanel-sdk/$n"
 done
-cmp "$(go env GOROOT)/LICENSE" licenses/go-stdlib-LICENSE.txt
-cmp "$(go env GOROOT)/PATENTS" licenses/go-stdlib-PATENTS.txt
+# Historical go-stdlib-* copies are retained, not equated to Go1.22.12.
+test "$(go env GOVERSION)" = go1.22.12
+for n in LICENSE PATENTS; do
+  gh api "repos/golang/go/contents/$n?ref=5817e650946aaa0ac28956de96b3f9aa1de4b299" --jq .content | base64 -d | cmp - "licenses/go1.22.12-${n}.txt"
+  cmp "$(go env GOROOT)/$n" "licenses/go1.22.12-${n}.txt"
+done
 echo 'PASS exact pinned dependency and SDK/toolchain notices'

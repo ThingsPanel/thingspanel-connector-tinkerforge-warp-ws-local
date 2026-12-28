@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      SOURCE: 80be123f90c4aa6f5c9a56761f945792cdeed29c
+      SOURCE: 18c2d192e26cdb070e47ba1cd362d2953326ecac
       VERIFIED_SOURCE: f94274845238f0cc3794b8f52ced722adc1d85db
       VERIFIED_RUN: '52348341125'
       REF: ghcr.io/thingspanel/thingspanel-connector-tinkerforge-warp-ws-local
@@ -25,13 +25,14 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 80be123f90c4aa6f5c9a56761f945792cdeed29c
+          ref: 18c2d192e26cdb070e47ba1cd362d2953326ecac
           fetch-depth: 0
           path: source
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version-file: source/go.mod
+          go-version: '1.22.12'
+          cache-dependency-path: source/go.sum
       - name: Validate actual source acceptance receipt and unchanged runtime tree
         env:
           GH_TOKEN: ${{ github.token }}

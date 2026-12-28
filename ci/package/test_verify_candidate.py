@@ -21,6 +21,7 @@ class TestCandidate(unittest.TestCase):
     def test_modules(self):
         self.assertEqual(verify_module_info(mock_info('arm64'),'arm64'),'go1.22.12')
         with self.assertRaises(AssertionError):verify_module_info(mock_info('amd64'),'arm64')
+        with self.assertRaises(AssertionError):verify_module_info(mock_info('arm64').replace('go1.22.12','go1.22.11'),'arm64')
         with self.assertRaises(AssertionError):verify_module_info(mock_info('arm64').replace('v1.1.0','v1.1.1'),'arm64')
     def test_child(self):
         with tempfile.TemporaryDirectory() as t:
@@ -28,8 +29,10 @@ class TestCandidate(unittest.TestCase):
             for n in ('LICENSE','LICENSE_SCOPE.md','NOTICE'):
                 (s/n).write_text(n);(e/'licenses'/'first-party'/n).write_text(n)
             for n in ('LICENSE','PATENTS'):
-                (s/'licenses'/f'go-stdlib-{n}.txt').write_text(n)
-                (e/'licenses'/f'go-stdlib-{n}.txt').write_text(n)
+                (s/'licenses'/f'go-stdlib-{n}.txt').write_text('historical '+n)
+                (e/'licenses'/f'go-stdlib-{n}.txt').write_text('historical '+n)
+                (s/'licenses'/f'go1.22.12-{n}.txt').write_text(n)
+                (e/'licenses'/f'go1.22.12-{n}.txt').write_text(n)
                 (e/'licenses'/f'go-build-toolchain-{n}.txt').write_text(n)
             config='sha256:'+'f'*64
             child=raw_json(e/'manifest.json',{'schemaVersion':2,'config':{'digest':config}})
@@ -39,6 +42,9 @@ class TestCandidate(unittest.TestCase):
             (e/'app').write_bytes(header);(e/'rootfs-paths.txt').write_text('app\nlicenses/LICENSE\n')
             with patch('verify_candidate.subprocess.check_output',return_value=mock_info('amd64')):
                 self.assertEqual(verify_child('amd64',child,e,s)['config_digest'],config)
+                (e/'licenses'/'go-build-toolchain-LICENSE.txt').write_text('historical LICENSE')
+                with self.assertRaises(AssertionError):verify_child('amd64',child,e,s)
+                (e/'licenses'/'go-build-toolchain-LICENSE.txt').write_text('LICENSE')
                 (e/'licenses'/'first-party'/'NOTICE').write_text('bad')
                 with self.assertRaises(AssertionError):verify_child('amd64',child,e,s)
                 (e/'licenses'/'first-party'/'NOTICE').write_text('NOTICE')

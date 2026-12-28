@@ -38,12 +38,12 @@ def index_children(index):
 def expected_license_map(source):
     notices={str(p.relative_to(source/'licenses')):digest_file(p) for p in (source/'licenses').rglob('*') if p.is_file()}
     for n in ('LICENSE','LICENSE_SCOPE.md','NOTICE'):notices['first-party/'+n]=digest_file(source/n)
-    notices['go-build-toolchain-LICENSE.txt']=notices['go-stdlib-LICENSE.txt']
-    notices['go-build-toolchain-PATENTS.txt']=notices['go-stdlib-PATENTS.txt']
+    notices['go-build-toolchain-LICENSE.txt']=notices['go1.22.12-LICENSE.txt']
+    notices['go-build-toolchain-PATENTS.txt']=notices['go1.22.12-PATENTS.txt']
     return notices
 
 def verify_module_info(text,arch):
-    lines=text.splitlines(); assert lines and re.search(r'\bgo1\.22\.[0-9]+\b',lines[0])
+    lines=text.splitlines(); assert lines and re.search(r'\bgo1\.22\.12\b',lines[0])
     modules={};path=None;settings={}
     for line in lines[1:]:
         f=line.strip().split('\t')
@@ -55,7 +55,7 @@ def verify_module_info(text,arch):
             k,v=f[1].split('=',1);settings[k]=v
     assert path==MODULE and modules==DEPS
     assert settings.get('GOOS')=='linux' and settings.get('GOARCH')==arch and settings.get('CGO_ENABLED')=='0'
-    return re.search(r'go1\.22\.[0-9]+',lines[0]).group(0)
+    return re.search(r'go1\.22\.12',lines[0]).group(0)
 
 def verify_child(arch,child,root,source):
     verify_raw_digest(root/'manifest.json',child)
