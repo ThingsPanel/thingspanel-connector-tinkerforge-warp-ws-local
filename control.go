@@ -22,7 +22,37 @@ import (
 const commandPrefix = "plugin/tinkerforge-warp-ws-local/devices/command/"
 
 var commandIDRE = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-var platformNumberRE = regexp.MustCompile("^[A-Za-z0-9_.:-]{1,128}$")
+var platformNumberRE = regexp.MustCompile("^svc-[0-9a-f]{32}$")
+var nativeUUIDRE = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+var nativeTenantRE = regexp.MustCompile("^[0-9a-f]{8}$")
+var warpRemoteRE = regexp.MustCompile("^warp-[0-9a-f]{32}$")
+
+func nativeStopBinding(access, dev, protocol map[string]any) (string, bool) {
+	tenant, aid, id := rawSecret(access, "tenant_id"), rawSecret(access, "id"), rawSecret(dev, "id")
+	external := rawSecret(protocol, "remote_id")
+	if !(nativeTenantRE.MatchString(tenant) || nativeUUIDRE.MatchString(tenant)) ||
+		!nativeUUIDRE.MatchString(aid) || !nativeUUIDRE.MatchString(id) ||
+		rawSecret(dev, "tenant_id") != tenant || rawSecret(dev, "service_access_id") != aid ||
+		rawSecret(dev, "is_enabled") != "enabled" || rawSecret(dev, "activate_flag") != "active" ||
+		!warpRemoteRE.MatchString(external) || rawSecret(protocol, "device_number") != external {
+		return "", false
+	}
+	digest := sha256.Sum256([]byte(tenant + ":" + aid + ":" + external))
+	if rawSecret(dev, "device_number") != "svc-"+hex.EncodeToString(digest[:16]) {
+		return "", false
+	}
+	if _, ok := strictObject(access["voucher"]); !ok {
+		return "", false
+	}
+	tok, ok := strictObject(dev["voucher"])
+	if !ok || rawSecret(tok, "username") == "" {
+		return "", false
+	}
+	if p, exists := tok["password"]; exists && p != "" {
+		return "", false
+	}
+	return tenant + ":" + aid + ":" + id, true
+}
 
 func stopOptIn(cfg map[string]any) bool { v, ok := cfg["enable_stop_control"].(bool); return ok && v }
 
@@ -80,27 +110,40 @@ func findStopScope(raw []byte, id, token, number string, local map[string]any) b
 		return false
 	}
 	var accesses []map[string]any
-	if json.Unmarshal(raw, &accesses) != nil {
+	if !strictJSON(raw) || json.Unmarshal(raw, &accesses) != nil {
 		return false
 	}
+	counts := bindingCounts(accesses)
 	matches := 0
 	for _, a := range accesses {
 		tenant := value(a, "tenant_id")
 		ds, _ := a["devices"].([]any)
 		for _, item := range ds {
 			dev, ok := item.(map[string]any)
-			if !ok || value(dev, "id") != id {
+			if !ok {
+				continue
+			}
+			if rawSecret(dev, "device_number") == number && rawSecret(dev, "id") != id {
+				return false
+			}
+			if rawSecret(dev, "id") != id {
 				continue
 			}
 			matches++
+			if !counts.unique(a, dev) {
+				return false
+			}
 			if tenant == "" || value(dev, "tenant_id") != tenant || value(dev, "device_number") != number || value(dev, "is_enabled") != "enabled" || value(dev, "activate_flag") != "active" {
 				return false
 			}
-			tok := parseMap(dev["voucher"])
+			tok, ok := strictObject(dev["voucher"])
+			if !ok {
+				return false
+			}
 			if rawSecret(tok, "username") != token || rawSecret(tok, "password") != "" {
 				return false
 			}
-			cfg := managedStopConfig(parseMap(a["voucher"]), dev)
+			cfg := managedStopConfig(a, parseMap(a["voucher"]), dev)
 			if !stopOptIn(cfg) || !sameConfig(cfg, local) {
 				return false
 			}

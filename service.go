@@ -159,6 +159,7 @@ func callbackMonitorConfig(cfg map[string]any) map[string]any {
 	out := clone(cfg)
 	delete(out, "enable_stop_control")
 	delete(out, "platform_device_number")
+	delete(out, "managed_stop_scope")
 	return out
 }
 func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error {

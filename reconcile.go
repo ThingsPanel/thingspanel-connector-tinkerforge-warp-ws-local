@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -53,6 +55,8 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 			return err
 		}
 	}
+	authority := strictJSON(raw)
+	counts := bindingCounts(accesses)
 	seen := map[string]bool{}
 	current, tokens := h.snapshot()
 	for _, access := range accesses {
@@ -67,7 +71,10 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 			if id == "" {
 				continue
 			}
-			cfg := managedStopConfig(voucher, dev)
+			cfg := managedStopConfig(access, voucher, dev)
+			if !authority || !counts.unique(access, dev) {
+				cfg = callbackMonitorConfig(cfg)
+			}
 			deviceVoucher := parseMap(dev["voucher"])
 			token, _ := deviceVoucher["username"].(string)
 			if old, ok := current[id]; !ok || tokens[id] != token {
@@ -113,12 +120,12 @@ func getenv(k string) string { return strings.TrimSpace(os.Getenv(k)) }
 
 // Both authoritative reconciliation and the fresh pre-write scope check must
 // derive the same config. Tenant access voucher is not a per-device stop grant.
-func managedStopConfig(voucher map[string]any, dev map[string]any) map[string]any {
+func managedStopConfig(access, voucher, dev map[string]any) map[string]any {
 	cfg := clone(voucher)
 	if cfg == nil {
 		cfg = map[string]any{}
 	}
-	delete(cfg, "enable_stop_control")
+	cfg = callbackMonitorConfig(cfg)
 	delete(cfg, "device_number")
 	delete(cfg, "platform_device_number")
 	protocol := parseMap(dev["protocol_config"])
@@ -129,8 +136,95 @@ func managedStopConfig(voucher map[string]any, dev map[string]any) map[string]an
 	if n := value(dev, "device_number"); n != "" {
 		cfg["platform_device_number"] = n
 	}
-	if protocol["enable_stop_control"] == true {
-		cfg["enable_stop_control"] = true
+	if strictProtocol, ok := strictObject(dev["protocol_config"]); ok && strictProtocol["enable_stop_control"] == true {
+		if scope, ok := nativeStopBinding(access, dev, strictProtocol); ok {
+			cfg["enable_stop_control"] = true
+			cfg["managed_stop_scope"] = scope
+		}
 	}
 	return cfg
+}
+
+// Validate every nested JSON key before authority is derived. The stock API's
+// vouchers and protocol_config are serialized JSON strings; untyped object
+// alternatives and ambiguous duplicate (including case aliases) are denied.
+func strictJSON(raw []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var visit func(int) bool
+	visit = func(depth int) bool {
+		if depth > 64 {
+			return false
+		}
+		tok, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch tok {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for d.More() {
+				k, err := d.Token()
+				key, ok := k.(string)
+				key = strings.ToLower(key)
+				if err != nil || !ok || seen[key] {
+					return false
+				}
+				seen[key] = true
+				if !visit(depth + 1) {
+					return false
+				}
+			}
+			t, e := d.Token()
+			return e == nil && t == json.Delim('}')
+		case json.Delim('['):
+			for d.More() {
+				if !visit(depth + 1) {
+					return false
+				}
+			}
+			t, e := d.Token()
+			return e == nil && t == json.Delim(']')
+		default:
+			_, isDelim := tok.(json.Delim)
+			return !isDelim
+		}
+	}
+	if !visit(0) {
+		return false
+	}
+	_, err := d.Token()
+	return err == io.EOF
+}
+
+func strictObject(v any) (map[string]any, bool) {
+	s, ok := v.(string)
+	if !ok || !strictJSON([]byte(s)) {
+		return nil, false
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(s), &obj) != nil || obj == nil {
+		return nil, false
+	}
+	return obj, true
+}
+
+type scopeCounts struct{ access, device, number map[string]int }
+
+func bindingCounts(accesses []map[string]any) scopeCounts {
+	c := scopeCounts{map[string]int{}, map[string]int{}, map[string]int{}}
+	for _, a := range accesses {
+		c.access[rawSecret(a, "id")]++
+		ds, _ := a["devices"].([]any)
+		for _, item := range ds {
+			if dev, ok := item.(map[string]any); ok {
+				c.device[rawSecret(dev, "id")]++
+				c.number[rawSecret(dev, "device_number")]++
+			}
+		}
+	}
+	return c
+}
+func (c scopeCounts) unique(a, dev map[string]any) bool {
+	return c.access[rawSecret(a, "id")] == 1 && c.device[rawSecret(dev, "id")] == 1 && c.number[rawSecret(dev, "device_number")] == 1
 }

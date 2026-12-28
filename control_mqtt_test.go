@@ -106,10 +106,9 @@ func TestStopControlMQTTWire(t *testing.T) {
 	sum := sha256.Sum256([]byte("warp:WIRE"))
 	remote := "warp-" + hex.EncodeToString(sum[:16])
 	p := map[string]any{"remote_id": remote, "device_number": remote, "enable_stop_control": true}
-	cfg := clone(v)
-	cfg["remote_id"] = remote
-	cfg["device_number"] = remote
-	cfg["platform_device_number"] = "svc-own"
+	number := fixtureNumber(remote)
+	d := fixtureBinding(fixtureDevice, remote, "token", "enabled", p)
+	cfg := managedStopConfig(fixtureParent(v, d), v, d)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/plugin/service/access/list" || r.Header.Get("Authorization") != "Bearer synthetic-runtime" {
 			t.Error("unexpected SDK authentication")
@@ -120,16 +119,16 @@ func TestStopControlMQTTWire(t *testing.T) {
 		if revoked.Load() > 0 {
 			state = "disabled"
 		}
-		d := map[string]any{"id": "device-own", "tenant_id": "tenant", "device_number": "svc-own", "is_enabled": state, "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "token"})}
-		a := map[string]any{"tenant_id": "tenant", "voucher": marshal(v), "devices": []any{d}}
+		d := fixtureBinding(fixtureDevice, remote, "token", state, p)
+		a := fixtureParent(v, d)
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{a}})
 	}))
 	defer backend.Close()
 	info := sdk.ConnectorInfo{ServiceIdentifier: "tinkerforge-warp-ws-local", BackendURL: backend.URL, RuntimeToken: "synthetic-runtime"}
 	h := newHandler(info, allowLoop(t))
 	h.controlHTTPClient = func(context.Context, source, []*net.IPNet) (*http.Client, error) { return vendor.Client(), nil }
-	h.bound["device-own"] = &binding{cfg: cfg, token: "token"}
-	if !h.subscribeStop(ctx, "device-own", "token", device) {
+	h.bound[fixtureDevice] = &binding{cfg: cfg, token: "token"}
+	if !h.subscribeStop(ctx, fixtureDevice, "token", device) {
 		t.Fatal("exact command subscription not granted")
 	}
 	send := func(num, id, body string, retain bool) {
@@ -168,14 +167,14 @@ func TestStopControlMQTTWire(t *testing.T) {
 	id3 := "00000000-0000-0000-0000-000000000003"
 	send("svc-other", id1, `{"method":"stop_charging"}`, false)
 	noAck()
-	send("svc-own", id1, `{"method":"start_charging"}`, false)
+	send(number, id1, `{"method":"start_charging"}`, false)
 	wait(id1, 1)
-	send("svc-own", id2, `{"method":"stop_charging","params":{}}`, false)
+	send(number, id2, `{"method":"stop_charging","params":{}}`, false)
 	wait(id2, 0)
-	send("svc-own", id2, `{"method":"stop_charging"}`, false)
+	send(number, id2, `{"method":"stop_charging"}`, false)
 	noAck()
 	revoked.Store(1)
-	send("svc-own", id3, `{"method":"stop_charging"}`, false)
+	send(number, id3, `{"method":"stop_charging"}`, false)
 	wait(id3, 1)
 	if writes.Load() != 1 {
 		t.Fatalf("wire writes=%d", writes.Load())

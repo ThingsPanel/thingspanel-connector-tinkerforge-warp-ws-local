@@ -45,38 +45,90 @@ func TestPostDigestMethodBinding(t *testing.T) {
 		t.Fatal("GET and POST digests identical")
 	}
 }
+
+const fixtureTenant = "abcdef12"
+const fixtureAccess = "10000000-0000-0000-0000-000000000001"
+const fixtureDevice = "20000000-0000-0000-0000-000000000001"
+const fixtureOther = "20000000-0000-0000-0000-000000000002"
+const fixtureRemote = "warp-0123456789abcdef0123456789abcdef"
+
+func fixtureNumber(remote string) string {
+	sum := sha256.Sum256([]byte(fixtureTenant + ":" + fixtureAccess + ":" + remote))
+	return "svc-" + hex.EncodeToString(sum[:16])
+}
+func fixtureBinding(id, remote, token, state string, protocol map[string]any) map[string]any {
+	return map[string]any{"id": id, "tenant_id": fixtureTenant, "service_access_id": fixtureAccess, "device_number": fixtureNumber(remote), "is_enabled": state, "activate_flag": "active", "protocol_config": marshal(protocol), "voucher": marshal(map[string]any{"username": token})}
+}
+func fixtureParent(v map[string]any, ds ...any) map[string]any {
+	return map[string]any{"id": fixtureAccess, "tenant_id": fixtureTenant, "voucher": marshal(v), "devices": ds}
+}
 func TestStopScope(t *testing.T) {
 	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "fake", "enable_stop_control": true}
-	p := map[string]any{"remote_id": "warp-abc", "device_number": "warp-abc", "enable_stop_control": true}
-	d := map[string]any{"id": "d", "tenant_id": "tenant", "device_number": "svc-d", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "token"})}
-	a := map[string]any{"tenant_id": "tenant", "voucher": marshal(v), "devices": []any{d}}
-	cfg := clone(v)
-	cfg["remote_id"] = "warp-abc"
-	cfg["device_number"] = "warp-abc"
-	cfg["platform_device_number"] = "svc-d"
+	p := map[string]any{"remote_id": fixtureRemote, "device_number": fixtureRemote, "enable_stop_control": true}
+	d := fixtureBinding(fixtureDevice, fixtureRemote, "token", "enabled", p)
+	a := fixtureParent(v, d)
+	number := fixtureNumber(fixtureRemote)
+	if number != "svc-a93db53f900eea967492d53247c13106" {
+		t.Fatal("independent stock hash mismatch")
+	}
+	cfg := managedStopConfig(a, v, d)
 	raw := func() []byte { return []byte(marshal([]any{a})) }
-	if !findStopScope(raw(), "d", "token", "svc-d", cfg) {
+	if !findStopScope(raw(), fixtureDevice, "token", number, cfg) {
 		t.Fatal("valid scope rejected")
 	}
-	for _, k := range []string{"tenant_id", "device_number", "is_enabled", "activate_flag", "voucher"} {
+	for _, k := range []string{"tenant_id", "service_access_id", "device_number", "is_enabled", "activate_flag", "voucher", "protocol_config"} {
 		old := d[k]
 		d[k] = "other"
-		if findStopScope(raw(), "d", "token", "svc-d", cfg) {
+		if findStopScope(raw(), fixtureDevice, "token", number, cfg) {
 			t.Fatalf("accepted %s mismatch", k)
 		}
 		d[k] = old
 	}
-	if findStopScope(raw(), "d", "wrong", "svc-d", cfg) {
-		t.Fatal("accepted wrong voucher")
+	for _, k := range []string{"tenant_id", "id", "voucher"} {
+		old := a[k]
+		a[k] = "other"
+		if findStopScope(raw(), fixtureDevice, "token", number, cfg) {
+			t.Fatalf("accepted parent %s mismatch", k)
+		}
+		a[k] = old
+	}
+	if findStopScope(raw(), fixtureDevice, "wrong", number, cfg) {
+		t.Fatal("accepted wrong token")
 	}
 	cfg["enable_stop_control"] = false
-	if findStopScope(raw(), "d", "token", "svc-d", cfg) {
+	if findStopScope(raw(), fixtureDevice, "token", number, cfg) {
 		t.Fatal("accepted no opt-in")
 	}
 	cfg["enable_stop_control"] = true
 	a["devices"] = []any{d, d}
-	if findStopScope(raw(), "d", "token", "svc-d", cfg) {
+	if findStopScope(raw(), fixtureDevice, "token", number, cfg) {
 		t.Fatal("accepted ambiguous binding")
+	}
+	a["devices"] = []any{d}
+	duplicateParent := fixtureParent(v)
+	if findStopScope([]byte(marshal([]any{a, duplicateParent})), fixtureDevice, "token", number, cfg) {
+		t.Fatal("duplicate parent accepted")
+	}
+	other := clone(d)
+	other["id"] = fixtureOther
+	a["devices"] = []any{d, other}
+	if findStopScope(raw(), fixtureDevice, "token", number, cfg) {
+		t.Fatal("duplicate platform number accepted")
+	}
+	a["devices"] = []any{d}
+	for _, malformed := range []string{
+		`{"remote_id":"` + fixtureRemote + `","device_number":"` + fixtureRemote + `","enable_stop_control":false,"enable_stop_control":true}`,
+		`{"remote_id":"` + fixtureRemote + `","device_number":"` + fixtureRemote + `","enable_stop_control":true,"Enable_Stop_Control":false}`,
+		marshal(p) + "{}", marshal(p)[:len(marshal(p))-1],
+	} {
+		d["protocol_config"] = malformed
+		if stopOptIn(managedStopConfig(a, v, d)) || findStopScope(raw(), fixtureDevice, "token", number, cfg) {
+			t.Fatal("ambiguous protocol granted")
+		}
+	}
+	d["protocol_config"] = marshal(p)
+	if findStopScope([]byte(strings.Replace(string(raw()), `"tenant_id":"`+fixtureTenant+`"`, `"tenant_id":"other","tenant_id":"`+fixtureTenant+`"`, 1)), fixtureDevice, "token", number, cfg) {
+		t.Fatal("duplicate outer grant")
 	}
 }
 func TestVendorStopReadback(t *testing.T) {
@@ -194,18 +246,20 @@ func TestSubscriptionGrantNotTokenSuccess(t *testing.T) {
 // The access voucher may contain a historical true flag; it is not authority
 // for any new or revoked exact device binding. Only protocol bool true counts.
 func TestManagedPerDeviceStopScope(t *testing.T) {
-	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "synthetic", "enable_stop_control": true}
-	p := map[string]any{"remote_id": "warp-abc", "device_number": "warp-abc", "enable_stop_control": true}
-	d := map[string]any{"id": "d", "tenant_id": "tenant", "device_number": "svc-d", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "token"})}
-	other := map[string]any{"id": "other", "tenant_id": "tenant", "device_number": "svc-other", "is_enabled": "enabled", "activate_flag": "active", "protocol_config": marshal(p), "voucher": marshal(map[string]any{"username": "other-token"})}
-	a := map[string]any{"tenant_id": "tenant", "voucher": marshal(v), "devices": []any{d, other}}
+	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "synthetic", "enable_stop_control": true, "managed_stop_scope": "forged"}
+	p := map[string]any{"remote_id": fixtureRemote, "device_number": fixtureRemote, "enable_stop_control": true}
+	d := fixtureBinding(fixtureDevice, fixtureRemote, "token", "enabled", p)
+	otherRemote := "warp-1123456789abcdef0123456789abcdef"
+	other := fixtureBinding(fixtureOther, otherRemote, "other-token", "enabled", map[string]any{"remote_id": otherRemote, "device_number": otherRemote, "enable_stop_control": true})
+	a := fixtureParent(v, d, other)
 	raw := func() []byte { return []byte(marshal([]any{a})) }
-	cfg := managedStopConfig(v, d)
-	if !stopOptIn(cfg) || !findStopScope(raw(), "d", "token", "svc-d", cfg) {
+	number := fixtureNumber(fixtureRemote)
+	cfg := managedStopConfig(a, v, d)
+	if !stopOptIn(cfg) || !findStopScope(raw(), fixtureDevice, "token", number, cfg) {
 		t.Fatal("valid exact device scope rejected")
 	}
 	callback := callbackMonitorConfig(cfg)
-	if stopOptIn(callback) || value(callback, "platform_device_number") != "" {
+	if stopOptIn(callback) || value(callback, "platform_device_number") != "" || value(callback, "managed_stop_scope") != "" {
 		t.Fatal("callback can grant stop")
 	}
 	if callback["endpoint"] != v["endpoint"] || callback["remote_id"] != p["remote_id"] {
@@ -219,15 +273,40 @@ func TestManagedPerDeviceStopScope(t *testing.T) {
 			q["enable_stop_control"] = flag
 		}
 		d["protocol_config"] = marshal(q)
-		current := managedStopConfig(v, d)
-		if stopOptIn(current) || !stopOptIn(managedStopConfig(v, other)) {
+		current := managedStopConfig(a, v, d)
+		if stopOptIn(current) || !stopOptIn(managedStopConfig(a, v, other)) || value(current, "managed_stop_scope") != "" {
 			t.Fatal("global or other binding inherited")
 		}
-		if findStopScope(raw(), "d", "token", "svc-d", cfg) {
-			t.Fatal("old generation still authorizes revoked per-device stop")
+		if findStopScope(raw(), fixtureDevice, "token", number, cfg) || findStopScope(raw(), fixtureDevice, "token", number, current) {
+			t.Fatal("revoked or malformed device authorized")
 		}
-		if findStopScope(raw(), "d", "token", "svc-d", current) {
-			t.Fatal("optout or malformed device authorized")
+	}
+}
+
+func TestStopScopeStrictNativeInputs(t *testing.T) {
+	v := map[string]any{"endpoint": "https://example.invalid", "username": "user", "password": "fixture"}
+	p := map[string]any{"remote_id": fixtureRemote, "device_number": fixtureRemote, "enable_stop_control": true}
+	d := fixtureBinding(fixtureDevice, fixtureRemote, "token", "enabled", p)
+	a := fixtureParent(v, d)
+	cfg := managedStopConfig(a, v, d)
+	number := fixtureNumber(fixtureRemote)
+	for _, tc := range []struct {
+		key   string
+		value any
+	}{
+		{"device_number", "svc-00000000000000000000000000000000"},
+		{"service_access_id", "30000000-0000-0000-0000-000000000001"},
+		{"protocol_config", p}, // stock managed contract is a serialized JSON string
+		{"protocol_config", marshal(map[string]any{"remote_id": "warp-1123456789abcdef0123456789abcdef", "device_number": fixtureRemote, "enable_stop_control": true})},
+		{"voucher", `{"username":"token","username":"other"}`},
+		{"voucher", `{"username":"token","password":null}`},
+		{"voucher", `{"username":"token","password":true}`},
+	} {
+		old := d[tc.key]
+		d[tc.key] = tc.value
+		if stopOptIn(managedStopConfig(a, v, d)) || findStopScope([]byte(marshal([]any{a})), fixtureDevice, "token", number, cfg) {
+			t.Fatalf("malformed %s granted", tc.key)
 		}
+		d[tc.key] = old
 	}
 }
