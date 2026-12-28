@@ -55,3 +55,28 @@ draft PR #1 only. No second provider or template repository.
 Candidate code and test evidence do not prove physical contactor opening,
 uniform firmware support, permission refusal for ACK timeout, persistent
 restart replay protection, or other WARP/WEM commands.
+
+## 2026-12-29 package preflight failure and exact toolchain notice correction
+
+Actual candidate build CI 52350779132 attempt 1/job 161917583113 failed
+before registry login or build, at the exact Go1.22.12 LICENSE vs historical
+`licenses/go-stdlib-LICENSE.txt` byte comparison (byte 11, line 1).
+Protected failure log SHA256
+046c965dcb109181d4d9284390dc19523a356e993e9f4ca5cf292c6238c429c4.
+No new image/tag/receipt was produced.
+
+Retain both historical `go-stdlib-*` files unchanged. Official
+[go1.22.12 tag](https://github.com/golang/go/tree/go1.22.12) resolves to commit
+5817e650946aaa0ac28956de96b3f9aa1de4b299. The added exact upstream bytes are:
+
+| file | official Git blob | SHA256 |
+|---|---|---|
+| [LICENSE](https://github.com/golang/go/blob/5817e650946aaa0ac28956de96b3f9aa1de4b299/LICENSE) | 6a66aea5eafe0ca6a688840c47219556c552488e | 2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067 |
+| [PATENTS](https://github.com/golang/go/blob/5817e650946aaa0ac28956de96b3f9aa1de4b299/PATENTS) | 733099041f84fa1e58611ab2e11af51c1f26d1d2 | 96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc |
+
+The files are copied without editing; LICENSE differs from the historical
+file, whereas PATENTS matches. Candidate verifier must require native build
+toolchain go1.22.12 and compare the actual runner and both image
+`go-build-toolchain-*` notice files to these separate original version files.
+Do not equate the historical LICENSE with actual Go1.22.12. Runtime Go files,
+module declarations, Dockerfile and .dockerignore remain unchanged.
